@@ -21,5 +21,8 @@ jobs:
       - name: Start local database
         run: supabase db start
 
+      - name: Apply migrations and seed
+        run: supabase db reset
+
       - name: Run pgTAP tests
         run: supabase test db
