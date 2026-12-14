@@ -49,9 +49,10 @@ export function useTeam(teamId: string) {
   })
 }
 
-export function useMembers(teamId: string) {
+export function useMembers(teamId: string | null) {
   return useQuery({
     queryKey: ['members', teamId],
+    enabled: teamId !== null,
     // Deliberately long-lived: the role is display-only, and RLS has the final say.
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
@@ -59,14 +60,14 @@ export function useMembers(teamId: string) {
       const { data, error } = await supabase
         .from('team_members')
         .select('user_id, role, profile:profiles(id, display_name, avatar_url)')
-        .eq('team_id', teamId)
+        .eq('team_id', teamId!)
       if (error) throw error
       return data
     },
   })
 }
 
-export function useMyRole(teamId: string): Role | null {
+export function useMyRole(teamId: string | null): Role | null {
   const { user } = useAuth()
   const { data } = useMembers(teamId)
   return data?.find((m) => m.user_id === user?.id)?.role ?? null

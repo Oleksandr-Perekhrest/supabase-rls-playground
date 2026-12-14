@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { attachmentDisplayName, attachmentPath } from '../lib/attachments'
-import { RlsError } from '../lib/rls'
+import { fromStorageError, RlsError } from '../lib/rls'
 import { supabase } from '../lib/supabase'
 
 const BUCKET = 'card-attachments'
@@ -25,13 +25,13 @@ export function useAttachments(teamId: string, cardId: string) {
     staleTime: URL_STALE_MS,
     queryFn: async (): Promise<AttachmentItem[]> => {
       const { data, error } = await supabase.storage.from(BUCKET).list(`${teamId}/${cardId}`)
-      if (error) throw error
+      if (error) throw fromStorageError(error)
       if (data.length === 0) return []
       const prefix = `${teamId}/${cardId}`
       const signed = await supabase.storage
         .from(BUCKET)
         .createSignedUrls(data.map((o) => `${prefix}/${o.name}`), URL_TTL_SECONDS)
-      if (signed.error) throw signed.error
+      if (signed.error) throw fromStorageError(signed.error)
       const urls = new Map(signed.data.map((s) => [s.path, s]))
       return data.map((o) => {
         const entry = urls.get(`${prefix}/${o.name}`)
@@ -52,12 +52,12 @@ export async function uploadAttachment(teamId: string, cardId: string, file: Fil
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(attachmentPath(teamId, cardId, file.name, Date.now()), file, { upsert: false })
-  if (error) throw error
+  if (error) throw fromStorageError(error)
 }
 
 export async function deleteAttachment(teamId: string, cardId: string, name: string) {
   const { data, error } = await supabase.storage.from(BUCKET).remove([`${teamId}/${cardId}/${name}`])
-  if (error) throw error
+  if (error) throw fromStorageError(error)
   // An empty result means RLS filtered the delete.
   if (data.length === 0) throw new RlsError('filtered', null, 'No objects deleted')
 }

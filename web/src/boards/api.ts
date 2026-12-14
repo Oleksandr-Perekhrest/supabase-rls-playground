@@ -24,14 +24,15 @@ export function useBoards(teamId: string) {
   })
 }
 
-export function useBoard(boardId: string) {
+export function useBoard(boardId: string | null) {
   return useQuery({
     queryKey: ['board', boardId],
+    enabled: boardId !== null,
     queryFn: async (): Promise<Board | null> => {
       const { data, error } = await supabase
         .from('boards')
         .select('id, team_id, name, is_public')
-        .eq('id', boardId)
+        .eq('id', boardId!)
         .maybeSingle()
       if (error) throw error
       return data
