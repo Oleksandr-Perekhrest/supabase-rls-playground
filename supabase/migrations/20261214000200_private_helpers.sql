@@ -266,3 +266,46 @@ $$;
 create trigger boards_guard_visibility
   before insert or update on public.boards
   for each row execute function private.guard_board_visibility();
+
+-- Comment and public-profile helpers. Called by card_comments and profiles select policies,
+-- which serve anon as well, so anon gets execute on these two.
+create function private.card_board(p_card_id uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.board_id from public.cards c where c.id = p_card_id;
+$$;
+
+-- True if the user is an assignee of a card, or the author of a comment, on any public board.
+create function private.is_public_profile(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.cards c
+    join public.boards b on b.id = c.board_id
+    where b.is_public and c.assignee_id = p_user_id
+  ) or exists (
+    select 1
+    from public.card_comments cc
+    join public.cards c on c.id = cc.card_id
+    join public.boards b on b.id = c.board_id
+    where b.is_public and cc.author_id = p_user_id
+  );
+$$;
+
+revoke execute on function private.card_board(uuid) from public;
+revoke execute on function private.is_public_profile(uuid) from public;
+grant execute on function private.card_board(uuid) to anon, authenticated;
+grant execute on function private.is_public_profile(uuid) to anon, authenticated;
+
+-- profiles_select now serves anon too and calls shares_team_with directly.
+-- For anon auth.uid() is null, so it simply returns false.
+grant execute on function private.shares_team_with(uuid) to anon;

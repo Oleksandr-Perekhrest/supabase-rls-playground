@@ -50,9 +50,9 @@ create policy team_invites_delete on public.team_invites for delete to authentic
 comment on policy team_invites_delete on public.team_invites is 'Only team owners can revoke invites.';
 
 -- profiles
-create policy profiles_select on public.profiles for select to authenticated
-  using (id = (select auth.uid()) or private.shares_team_with(id));
-comment on policy profiles_select on public.profiles is 'You can see your own profile and profiles of people who share a team with you.';
+create policy profiles_select on public.profiles for select to anon, authenticated
+  using (id = (select auth.uid()) or private.shares_team_with(id) or private.is_public_profile(id));
+comment on policy profiles_select on public.profiles is 'You can see your own profile, profiles of people who share a team with you, and assignees or commenters on public boards.';
 
 create policy profiles_update on public.profiles for update to authenticated
   using (id = (select auth.uid()))

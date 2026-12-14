@@ -1,4 +1,4 @@
--- Policies for boards, columns, cards, card_comments (comments policies come with Task 5).
+-- Policies for boards, columns, cards, card_comments.
 
 -- Column privileges: parent keys are immutable, so cards cannot move across boards/teams
 -- and boards cannot change team.
@@ -73,3 +73,33 @@ create policy cards_delete on public.cards for delete to authenticated
     or (private.board_role_at_least(board_id, 'member') and created_by = (select auth.uid()))
   );
 comment on policy cards_delete on public.cards is 'Owners can delete any card; members can delete only cards they created.';
+
+-- card_comments
+create policy card_comments_select on public.card_comments for select to anon, authenticated
+  using (private.can_read_board(private.card_board(card_id)));
+comment on policy card_comments_select on public.card_comments is 'Anyone who can see a board can see the comments on its cards.';
+
+create policy card_comments_insert on public.card_comments for insert to authenticated
+  with check (
+    author_id = (select auth.uid())
+    and private.board_role_at_least(private.card_board(card_id), 'member')
+  );
+comment on policy card_comments_insert on public.card_comments is 'Owners and members can comment on cards of their team''s boards, as themselves.';
+
+create policy card_comments_update on public.card_comments for update to authenticated
+  using (
+    author_id = (select auth.uid())
+    and private.board_role_at_least(private.card_board(card_id), 'member')
+  )
+  with check (
+    author_id = (select auth.uid())
+    and private.board_role_at_least(private.card_board(card_id), 'member')
+  );
+comment on policy card_comments_update on public.card_comments is 'You can edit only your own comments, while you are still an owner or member of the team.';
+
+create policy card_comments_delete on public.card_comments for delete to authenticated
+  using (
+    author_id = (select auth.uid())
+    or private.board_role_at_least(private.card_board(card_id), 'owner')
+  );
+comment on policy card_comments_delete on public.card_comments is 'Authors can delete their own comments; team owners can delete any comment on their boards.';
