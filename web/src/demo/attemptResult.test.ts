@@ -37,6 +37,15 @@ describe('handleMutationResult', () => {
     expect(d.logDenied).not.toHaveBeenCalled()
   })
 
+  it('swallows a rejected logDenied', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const d = { record: vi.fn(), logDenied: vi.fn(() => Promise.reject(new Error('boom'))) }
+    handleMutationResult(meta, new RlsError('filtered', null, 'x'), d)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('does not log a rejection without a board', () => {
     const d = deps()
     handleMutationResult({ action: 'invites.manage' as never }, new RlsError('rejected', '42501', 'denied'), d)

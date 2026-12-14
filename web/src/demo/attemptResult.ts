@@ -15,5 +15,9 @@ export function handleMutationResult(meta: AttemptMeta | undefined, error: unkno
   const attempt = explainAttempt(meta.action, error)
   deps.record(attempt)
   const denied = attempt.outcome === 'rejected' || attempt.outcome === 'filtered'
-  if (denied && meta.boardId) void deps.logDenied(meta.boardId, meta.action, meta.details ?? {})
+  if (denied && meta.boardId) {
+    deps.logDenied(meta.boardId, meta.action, meta.details ?? {}).catch((e: unknown) => {
+      console.warn('logging the denied attempt failed:', e)
+    })
+  }
 }

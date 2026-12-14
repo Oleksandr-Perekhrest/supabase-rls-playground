@@ -29,6 +29,10 @@ test('a viewer edit is filtered by RLS, never shown as saved, and logged', async
   await openProductLaunch(b)
   await expect(b.getByRole('button', { name: 'Add card' })).toHaveCount(0)
 
+  // Baseline on page A: the newest feed entry is Bob's own create, so no stale denial can satisfy the final check.
+  const feed = page.getByRole('complementary', { name: 'Activity' }).getByRole('listitem')
+  await expect(feed.first()).toContainText(`Bob created card "Forbidden ${s}"`)
+
   await b.getByLabel('Try forbidden actions').check()
   await expect(b.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
   await b.getByTestId('card').filter({ hasText: `Forbidden ${s}` }).click()
@@ -40,13 +44,16 @@ test('a viewer edit is filtered by RLS, never shown as saved, and logged', async
   await expect(panel).toContainText('Edit cards')
   await expect(panel).toContainText('Filtered out by RLS')
   await expect(panel).toContainText('cards_update')
+  // Not shown as saved: the dialog stays open with an error, and the tile keeps its old title.
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(b.getByTestId('card').filter({ hasText: `Hacked ${s}` })).toHaveCount(0)
   await b.reload()
   await expect(b.getByTestId('card').filter({ hasText: `Forbidden ${s}` })).toBeVisible()
   await expect(b.getByTestId('card').filter({ hasText: `Hacked ${s}` })).toHaveCount(0)
 
-  await expect(
-    page.getByRole('complementary', { name: 'Activity' }).getByText('Victor tried to edit a card — denied by RLS').first(),
-  ).toBeVisible()
+  // Live, without a reload: the denial is now the newest entry (it is newer than Bob's create).
+  await expect(feed.first()).toContainText('Victor tried to edit a card — denied by RLS')
   await ctxB.close()
 })
 
@@ -61,6 +68,7 @@ test('the demo guard answers before RLS', async ({ page }) => {
   await expect(panel).toContainText('Demo guard (not RLS)')
   await expect(panel).toContainText('On a regular team, RLS would decide with:')
   await expect(panel).toContainText('team_invites_insert')
+  await expect(panel).not.toContainText('42501')
 })
 
 test('a viewer insert is rejected by RLS', async ({ browser }) => {

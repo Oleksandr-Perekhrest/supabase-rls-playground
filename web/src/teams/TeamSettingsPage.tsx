@@ -26,7 +26,7 @@ export function TeamSettingsPage() {
 
   const error =
     team.error ?? members.error ?? invites.error ?? m.renameTeam.error ?? m.deleteTeam.error ??
-    m.setMemberRole.error ?? m.removeMember.error ?? m.leaveTeam.error ?? m.createInvite.error ?? m.revokeInvite.error
+    m.setMemberRole.error ?? m.removeMember.error ?? m.createInvite.error ?? m.revokeInvite.error
 
   function rename(e: FormEvent) {
     e.preventDefault()
@@ -35,7 +35,7 @@ export function TeamSettingsPage() {
 
   function leave() {
     if (!user) return
-    m.leaveTeam.mutate(user.id, { onSuccess: () => void navigate('/teams') })
+    m.removeMember.mutate(user.id, { onSuccess: () => void navigate('/teams') })
   }
 
   function deleteTeam() {

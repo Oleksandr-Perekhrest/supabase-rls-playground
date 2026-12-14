@@ -27,7 +27,7 @@ function realDeps(getClient: () => QueryClient | undefined): AttemptDeps {
 }
 
 // getClient is lazy: the QueryClient is built from this cache, so it doesn't exist yet here.
-export function createMutationCache(getClient: () => QueryClient | undefined = () => undefined): MutationCache {
+export function createMutationCache(getClient: () => QueryClient | undefined): MutationCache {
   const deps = realDeps(getClient)
   return new MutationCache({
     onSuccess: (_data, _vars, _ctx, mutation) => handleMutationResult(mutation.meta, null, deps),
