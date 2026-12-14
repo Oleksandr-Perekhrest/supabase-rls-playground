@@ -23,6 +23,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.name)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
 
@@ -121,7 +122,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
                     onClick={() => {
                       remove.reset()
                       setMenuOpen(false)
-                      remove.mutate()
+                      setConfirmDelete(true)
                     }}
                   >
                     Delete column
@@ -132,6 +133,26 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           </div>
         )}
       </div>
+      {confirmDelete && (
+        <div role="dialog" aria-label="Delete column" className="space-y-2 rounded border border-gray-300 bg-white p-3 shadow">
+          <p className="text-sm">
+            Delete "{column.name}" with all its cards and their comments? This cannot be undone.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={remove.isPending}
+              className="rounded bg-red-700 px-3 py-1 text-sm text-white"
+              onClick={() => remove.mutate()}
+            >
+              Delete column
+            </button>
+            <button type="button" className="rounded border px-3 py-1 text-sm" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       <ErrorBanner error={rename.error ?? remove.error ?? add.error} />
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">

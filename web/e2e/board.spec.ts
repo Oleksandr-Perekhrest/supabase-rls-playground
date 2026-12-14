@@ -116,3 +116,23 @@ test('rename and delete a board', async ({ page }) => {
   await expect(page).toHaveURL(/\/teams\/[0-9a-f-]{36}$/)
   await expect(page.getByRole('link', { name: 'Sprint 2' })).toHaveCount(0)
 })
+
+test('deleting a column asks for confirmation first', async ({ page }) => {
+  await signUp(page, 'Column Delete Owner')
+  await createTeamAndBoard(page)
+  await addCard(page, 'In progress', 'Doomed')
+  const region = page.getByRole('region', { name: 'In progress' })
+
+  await region.getByRole('button', { name: 'Column menu' }).click()
+  await region.getByRole('menuitem', { name: 'Delete column' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete column' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(region.getByRole('button', { name: 'Doomed' })).toBeVisible()
+
+  await region.getByRole('button', { name: 'Column menu' }).click()
+  await region.getByRole('menuitem', { name: 'Delete column' }).click()
+  await page.getByRole('dialog', { name: 'Delete column' }).getByRole('button', { name: 'Delete column' }).click()
+  await expect(page.getByRole('region', { name: 'In progress' })).toHaveCount(0)
+})
