@@ -443,6 +443,9 @@ export function createMutationCache(): MutationCache  // onSuccess → handleMut
 | `DEMO_PASSWORD` secret on the hosted project; keep MFA enrollment off; GoTrue sign-in rate limit vs. `demo-login` calling from one Edge IP | Plan 5 (manual setup + README) |
 | A visitor's global sign-out (`signOut({ scope: 'global' })`) ends other visitors' demo sessions for that user | Accepted: their tab returns to the landing page (Task 4 `SIGNED_OUT` path); README note in Plan 5 |
 | Demo profile display-name edits not reset | Plan 4 (unchanged) |
+| Every `demo-login` creates an `auth.sessions` row (plus refresh tokens) that nothing removes (implementation review) | Plan 4: the daily reset deletes demo/ghost sessions older than a day (SQL, as `postgres`) |
+| A duplicated browser tab copies `sessionStorage`, so both copies share one demo session (implementation review) | Accepted: edge case; README note in Plan 5 |
+| Public view shows names but not avatars (spec §7.4 mentions avatars; implementation review) | Plan 5 polish (seeded demo users have no avatars, so nothing is lost today) |
 | GoTrue may rehash a bcrypt password on sign-in (cost 4 or > 10), and the credential lock would block that update (plan review S6) | Plan 4: restore demo/ghost passwords with `extensions.gen_salt('bf', 10)`, never cost 4 or > 10. Plan 5: smoke-test `demo-login` on the hosted project after the first deploy |
 | `supabase secrets set` also pushes `[edge_runtime.secrets]` from config (plan review S1) | Task 2 uses `env(DEMO_PASSWORD)`, never a literal; Plan 5 sets the hosted secret explicitly |
 | Optional hosted hardening: `auth.email.require_current_password` | Plan 5 (manual setup), if the hosted dashboard offers it |
