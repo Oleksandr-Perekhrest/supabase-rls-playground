@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(36);
 
 select tests.make_acme();
 
@@ -97,6 +97,59 @@ select throws_ok(
 -- anon can read the now-public board but not write
 select tests.authenticate_as_anon();
 select is((select count(*) from cards where title <> ''), 1::bigint, 'anon reads cards of a public board');
+
+-- columns CRUD per role (board is public now, so anon is exercised in 050)
+select tests.authenticate_as('bob');
+select lives_ok(
+  format($$ insert into columns (board_id, name, position) values (%L, 'Bob col 2', 5) $$, current_setting('t.board')),
+  'member inserts a column');
+with u as (update columns set name = 'Renamed col' where name = 'Bob col 2' returning 1)
+select is((select count(*) from u), 1::bigint, 'member renames a column');
+select throws_ok(
+  format($$ update columns set board_id = %L where id = %L $$, tests.id_of('boards', 'Bob Board'), current_setting('t.col')),
+  '42501', null, 'column board_id is immutable');
+with d as (delete from columns where name = 'Renamed col' returning 1)
+select is((select count(*) from d), 0::bigint, 'member cannot delete a column');
+select tests.authenticate_as('victor');
+select throws_ok(
+  format($$ insert into columns (board_id, name, position) values (%L, 'v', 6) $$, current_setting('t.board')),
+  '42501', null, 'viewer cannot insert a column');
+with u as (update columns set name = 'v' where name = 'Renamed col' returning 1)
+select is((select count(*) from u), 0::bigint, 'viewer cannot update a column');
+select tests.authenticate_as('eve');
+select throws_ok(
+  format($$ insert into columns (board_id, name, position) values (%L, 'e', 7) $$, current_setting('t.board')),
+  '42501', null, 'outsider cannot insert a column');
+select tests.authenticate_as('alice');
+with d as (delete from columns where name = 'Renamed col' returning 1)
+select is((select count(*) from d), 1::bigint, 'owner deletes a column');
+
+-- cards.created_by cannot be spoofed
+select tests.authenticate_as('bob');
+select throws_ok(
+  format($$ insert into cards (board_id, column_id, title, position, created_by) values (%L, %L, 'spoof', 1, %L) $$,
+    current_setting('t.board'), current_setting('t.col'), tests.get_user_id('alice')),
+  '42501', null, 'cannot spoof created_by on insert');
+
+-- payload caps
+select throws_ok(
+  format($$ insert into boards (team_id, name) values (%L, repeat('a', 81)) $$, current_setting('t.acme')),
+  '23514', null, 'overlong board name rejected');
+select throws_ok(
+  format($$ insert into boards (team_id, name) values (%L, '') $$, current_setting('t.acme')),
+  '23514', null, 'empty board name rejected');
+select throws_ok(
+  format($$ insert into columns (board_id, name, position) values (%L, repeat('a', 81), 9) $$, current_setting('t.board')),
+  '23514', null, 'overlong column name rejected');
+select throws_ok(
+  format($$ insert into columns (board_id, name, position) values (%L, '', 9) $$, current_setting('t.board')),
+  '23514', null, 'empty column name rejected');
+select throws_ok(
+  format($$ update cards set description = repeat('a', 5001) where id = %L $$, current_setting('t.card')),
+  '23514', null, 'overlong card description rejected');
+select lives_ok(
+  format($$ update cards set description = repeat('a', 5000) where id = %L $$, current_setting('t.card')),
+  'description at the cap is accepted');
 
 select * from finish();
 rollback;

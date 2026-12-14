@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 
 select tests.make_acme();
 select set_config('t.board', tests.id_of('boards', 'Acme Board')::text, true);
@@ -41,6 +41,16 @@ select ok(
 select throws_ok(
   format($$ select log_denied_attempt(%L, repeat('a', 65), '{}') $$, current_setting('t.board')),
   '22001', null, 'overlong action rejected');
+
+select throws_ok(
+  format($$ select log_denied_attempt(%L, 'cards.move', jsonb_build_object('k', repeat('a', 3000))) $$, current_setting('t.board')),
+  '22001', null, 'oversized details rejected');
+select throws_ok(
+  format($$ select log_denied_attempt(%L, 'cards.move', '"just a string"') $$, current_setting('t.board')),
+  '22023', null, 'non-object details rejected');
+select lives_ok(
+  format($$ select log_denied_attempt(%L, 'cards.move', null) $$, current_setting('t.board')),
+  'null details treated as empty object');
 
 select tests.authenticate_as('eve');
 select throws_ok(

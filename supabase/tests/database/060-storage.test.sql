@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 
 select tests.make_acme();
 select set_config('t.team', tests.id_of('teams', 'Acme')::text, true);
@@ -51,6 +51,19 @@ select throws_ok(
   format($$ insert into storage.objects (bucket_id, name, owner_id) values ('card-attachments', %L, %L) $$,
     current_setting('t.team') || '/' || 'not-a-uuid' || '/a.png', tests.get_user_id('bob')::text),
   '42501', null, 'non-uuid card segment is denied');
+
+select throws_ok(
+  format($$ insert into storage.objects (bucket_id, name, owner_id) values ('card-attachments', %L, %L) $$,
+    upper(current_setting('t.team')) || '/' || current_setting('t.card') || '/a.png', tests.get_user_id('bob')::text),
+  '42501', null, 'uppercase team uuid is denied');
+select throws_ok(
+  format($$ insert into storage.objects (bucket_id, name, owner_id) values ('card-attachments', %L, %L) $$,
+    current_setting('t.team') || '/' || current_setting('t.card') || '/x/a.png', tests.get_user_id('bob')::text),
+  '42501', null, 'deeper path is denied');
+select throws_ok(
+  format($$ insert into storage.objects (bucket_id, name, owner_id) values ('card-attachments', %L, %L) $$,
+    '{' || current_setting('t.team') || '}/' || current_setting('t.card') || '/a.png', tests.get_user_id('bob')::text),
+  '42501', null, 'brace-wrapped uuid is denied');
 
 -- viewer
 select tests.authenticate_as('victor');

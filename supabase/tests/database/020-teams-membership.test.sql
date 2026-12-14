@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(20);
 
 select tests.create_user('alice');
 select tests.create_user('bob');
@@ -39,6 +39,8 @@ select throws_ok(
   '42501', null, 'member cannot add members');
 with u as (update teams set name = 'X' where id = current_setting('test.acme')::uuid returning 1)
 select is((select count(*) from u), 0::bigint, 'member cannot rename the team');
+with u as (update team_members set role = 'owner' where team_id = current_setting('test.acme')::uuid and user_id = (select auth.uid()) returning 1)
+select is((select count(*) from u), 0::bigint, 'member cannot promote self to owner');
 
 -- invites
 select is((select count(*) from team_invites), 0::bigint, 'member sees no invites');

@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(19);
 
 select tests.make_acme();
 select set_config('t.card', tests.id_of('cards', 'Acme card')::text, true);
@@ -18,6 +18,9 @@ select is((select count(*) from columns), 0::bigint, 'anon sees no columns while
 select is((select count(*) from cards), 0::bigint, 'anon sees no cards while private');
 select is((select count(*) from card_comments), 0::bigint, 'anon sees no comments while private');
 
+-- the assignee profile is hidden while the board is private
+select is((select count(*) from profiles where id = tests.get_user_id('bob')), 0::bigint, 'anon sees no assignee profile while private');
+
 -- owner publishes
 select tests.authenticate_as('alice');
 with u as (update boards set is_public = true where id = current_setting('t.board')::uuid returning 1)
@@ -31,6 +34,11 @@ select is((select count(*) from cards where board_id = current_setting('t.board'
 select is((select count(*) from card_comments), 1::bigint, 'anon sees its comments');
 select is((select count(*) from profiles where id = tests.get_user_id('bob')), 1::bigint, 'anon sees the assignee profile');
 select is((select count(*) from profiles where id = tests.get_user_id('victor')), 0::bigint, 'anon does not see a profile unrelated to the board');
+
+-- anon may read only display_name/avatar_url, never kind or demo_key
+select is((select count(*) from (select id, display_name, avatar_url from profiles where id = tests.get_user_id('bob')) s), 1::bigint, 'anon can select public profile columns');
+select throws_ok($$ select kind from profiles $$, '42501', null, 'anon cannot select profiles.kind');
+select throws_ok($$ select demo_key from profiles $$, '42501', null, 'anon cannot select profiles.demo_key');
 
 -- anon is read-only and sees no team data
 select throws_ok(
