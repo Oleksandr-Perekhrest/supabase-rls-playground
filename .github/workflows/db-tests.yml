@@ -11,12 +11,13 @@ jobs:
   pgtap:
     name: pgTAP RLS tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0  # pinned: "latest" hits the GitHub API rate limit
 
       - name: Start local database
         run: supabase db start
