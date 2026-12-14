@@ -1,20 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { expectRows } from '../lib/rls'
-import { positionForDrop } from '../lib/position'
 import { supabase } from '../lib/supabase'
+import { applyMove, type Card } from './moves'
 
 export type Board = { id: string; team_id: string; name: string; is_public: boolean }
 export type Column = { id: string; name: string; position: number }
-export type Card = {
-  id: string
-  column_id: string
-  title: string
-  description: string
-  position: number
-  assignee_id: string | null
-  created_by: string
-  updated_at: string
-}
+export type { Card }
 
 export const DEFAULT_COLUMNS = ['To do', 'In progress', 'Done']
 
@@ -149,28 +140,6 @@ export async function moveCard(cardId: string, columnId: string, position: numbe
   )
 }
 
-/**
- * Where a dropped card lands. `index` is the final index in the target column's list
- * without the moved card. Returns null when nothing changes (same column, same slot).
- */
-export function planMove(
-  cards: Card[],
-  cardId: string,
-  targetColumnId: string,
-  index: number,
-): { columnId: string; position: number } | null {
-  const moved = cards.find((c) => c.id === cardId)
-  if (!moved) return null
-  const column = cards
-    .filter((c) => c.column_id === targetColumnId)
-    .sort((a, b) => a.position - b.position)
-  if (moved.column_id === targetColumnId && column.findIndex((c) => c.id === cardId) === index) {
-    return null
-  }
-  const siblings = column.filter((c) => c.id !== cardId).map((c) => c.position)
-  return { columnId: targetColumnId, position: positionForDrop(siblings, index) }
-}
-
 export function useBoardMutations(boardId: string) {
   const qc = useQueryClient()
   const cardsKey = ['cards', boardId]
@@ -181,9 +150,7 @@ export function useBoardMutations(boardId: string) {
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: cardsKey })
       const previous = qc.getQueryData<Card[]>(cardsKey)
-      qc.setQueryData<Card[]>(cardsKey, (old) =>
-        old?.map((c) => (c.id === v.cardId ? { ...c, column_id: v.columnId, position: v.position } : c)),
-      )
+      qc.setQueryData<Card[]>(cardsKey, (old) => old && applyMove(old, v.cardId, v.columnId, v.position))
       return { previous }
     },
     onError: (_e, _v, ctx) => {

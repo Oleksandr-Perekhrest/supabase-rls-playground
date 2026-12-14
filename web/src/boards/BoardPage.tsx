@@ -19,7 +19,6 @@ import { useMyRole } from '../teams/api'
 import {
   createColumn,
   deleteBoard,
-  planMove,
   renameBoard,
   useBoard,
   useBoardMutations,
@@ -28,6 +27,7 @@ import {
   type Board,
 } from './api'
 import { ColumnView } from './ColumnView'
+import { cardsInColumn, planMove } from './moves'
 
 // Prefer the card under the pointer, then the column, so empty columns are valid drop targets.
 const collision: CollisionDetection = (args) => {
@@ -237,7 +237,7 @@ function BoardView({ board }: { board: Board }) {
               key={column.id}
               boardId={board.id}
               column={column}
-              cards={(cards.data ?? []).filter((c) => c.column_id === column.id)}
+              cards={cardsInColumn(cards.data ?? [], column.id)}
               role={role}
               onOpenCard={(cardId) => setSearchParams({ card: cardId })}
             />
