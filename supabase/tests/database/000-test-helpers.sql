@@ -54,6 +54,46 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end $$;
 
+-- Acme fixture. Run as postgres, inside a transaction that is rolled back.
+-- Users: alice (owner), bob (member), victor (viewer), eve (outsider, owns her own team).
+create or replace function tests.make_acme()
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_alice uuid := tests.create_user('alice');
+  v_bob uuid := tests.create_user('bob');
+  v_victor uuid := tests.create_user('victor');
+  v_eve uuid := tests.create_user('eve');
+  v_team uuid;
+  v_board uuid;
+  v_col uuid;
+begin
+  -- the add_creator_as_owner trigger adds alice / eve as owners
+  insert into public.teams (name, created_by) values ('Acme Demo Team', v_alice) returning id into v_team;
+  insert into public.team_members (team_id, user_id, role) values
+    (v_team, v_bob, 'member'),
+    (v_team, v_victor, 'viewer');
+  insert into public.boards (team_id, name) values (v_team, 'Acme Board') returning id into v_board;
+  insert into public.columns (board_id, name, position) values (v_board, 'Todo', 1) returning id into v_col;
+  insert into public.cards (board_id, column_id, title, position, created_by)
+    values (v_board, v_col, 'Acme card', 1, v_alice);
+  insert into public.teams (name, created_by) values ('Eve''s Side Project', v_eve);
+end $$;
+
+-- Looks up a row id by name (title for cards), bypassing RLS. Raises if missing or ambiguous.
+create or replace function tests.id_of(p_table text, p_name text)
+returns uuid language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_col text := case p_table when 'cards' then 'title' else 'name' end;
+  v_ids uuid[];
+begin
+  execute format('select coalesce(array_agg(id), ''{}'') from public.%I where %I = $1', p_table, v_col)
+    into v_ids using p_name;
+  if cardinality(v_ids) <> 1 then
+    raise exception 'tests.id_of: % rows in % named %', cardinality(v_ids), p_table, p_name;
+  end if;
+  return v_ids[1];
+end $$;
+
 grant execute on all functions in schema tests to anon, authenticated;
 
 select plan(1);

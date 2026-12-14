@@ -158,3 +158,111 @@ $$;
 create trigger team_members_guard_last_owner
   before update or delete on public.team_members
   for each row execute function private.guard_last_owner();
+
+-- Board helpers. Select policies on boards/columns/cards also serve anon (public boards),
+-- so anon needs usage on private plus execute on can_read_board only.
+-- Security definer functions run as owner, so nested helper calls need no extra grants.
+grant usage on schema private to anon;
+
+create function private.board_team(p_board_id uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.team_id from public.boards b where b.id = p_board_id;
+$$;
+
+create function private.can_read_board(p_board_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.boards b
+    where b.id = p_board_id
+      and (b.is_public or private.is_team_member(b.team_id))
+  );
+$$;
+
+create function private.board_role_at_least(p_board_id uuid, p_min public.team_role)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(private.has_role_at_least(private.board_team(p_board_id), p_min), false);
+$$;
+
+create function private.column_in_board(p_column_id uuid, p_board_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.columns c
+    where c.id = p_column_id and c.board_id = p_board_id
+  );
+$$;
+
+create function private.is_member_of_board_team(p_user_id uuid, p_board_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.boards b
+    join public.team_members tm on tm.team_id = b.team_id
+    where b.id = p_board_id and tm.user_id = p_user_id
+  );
+$$;
+
+revoke execute on function private.board_team(uuid) from public, anon;
+revoke execute on function private.can_read_board(uuid) from public;
+revoke execute on function private.board_role_at_least(uuid, public.team_role) from public, anon;
+revoke execute on function private.column_in_board(uuid, uuid) from public, anon;
+revoke execute on function private.is_member_of_board_team(uuid, uuid) from public, anon;
+grant execute on function private.board_team(uuid) to authenticated;
+grant execute on function private.can_read_board(uuid) to anon, authenticated;
+grant execute on function private.board_role_at_least(uuid, public.team_role) to authenticated;
+grant execute on function private.column_in_board(uuid, uuid) to authenticated;
+grant execute on function private.is_member_of_board_team(uuid, uuid) to authenticated;
+
+-- Board visibility guard: only owners may publish/unpublish a board. Not RLS, a separate rule.
+-- Applies to end-user requests only.
+create function private.guard_board_visibility()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    return new;
+  end if;
+
+  if (tg_op = 'INSERT' and new.is_public)
+     or (tg_op = 'UPDATE' and new.is_public is distinct from old.is_public)
+  then
+    if not private.has_role_at_least(new.team_id, 'owner') then
+      raise exception 'board_visibility: only team owners can change board visibility'
+        using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger boards_guard_visibility
+  before insert or update on public.boards
+  for each row execute function private.guard_board_visibility();
