@@ -14,13 +14,15 @@ import {
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import { CardDialog } from '../cards/CardDialog'
 import { useMembers, useMyRole } from '../teams/api'
 import {
   createColumn,
   deleteBoard,
+  publicBoardLink,
   renameBoard,
+  setBoardPublic,
   useBoard,
   useBoardMutations,
   useCards,
@@ -55,6 +57,7 @@ export function BoardPage() {
 
 function BoardView({ board }: { board: Board }) {
   const role = useMyRole(board.team_id)
+  const showAction = useShowAction()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -79,6 +82,7 @@ function BoardView({ board }: { board: Board }) {
 
   const rename = useMutation({
     mutationFn: (n: string) => renameBoard(board.id, n),
+    meta: { action: 'board.rename', boardId: board.id },
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['board', board.id] }),
@@ -89,14 +93,26 @@ function BoardView({ board }: { board: Board }) {
   })
   const remove = useMutation({
     mutationFn: () => deleteBoard(board.id),
+    meta: { action: 'board.delete', boardId: board.id },
     onSuccess: async () => {
       qc.removeQueries({ queryKey: ['board', board.id] })
       await qc.invalidateQueries({ queryKey: ['boards', board.team_id] })
       void navigate(`/teams/${board.team_id}`)
     },
   })
+  const publish = useMutation({
+    mutationFn: (isPublic: boolean) => setBoardPublic(board.id, isPublic),
+    meta: { action: 'board.publish', boardId: board.id },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['board', board.id] }),
+        qc.invalidateQueries({ queryKey: ['boards', board.team_id] }),
+      ])
+    },
+  })
   const addColumn = useMutation({
     mutationFn: (n: string) => createColumn(board.id, n),
+    meta: { action: 'column.create', boardId: board.id },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['columns', board.id] })
       setColumnName('')
@@ -150,7 +166,21 @@ function BoardView({ board }: { board: Board }) {
           Back to team
         </Link>
         <h1 className="text-2xl font-semibold">{board.name}</h1>
-        {(can(role, 'board.rename') || can(role, 'board.delete')) && (
+        {board.is_public && (
+          <>
+            <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Public</span>
+            <label className="flex items-center gap-2 text-sm">
+              Public link
+              <input
+                readOnly
+                value={publicBoardLink(board.id)}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-80 rounded border border-gray-300 px-2 py-1 text-xs"
+              />
+            </label>
+          </>
+        )}
+        {(showAction(role, 'board.rename') || showAction(role, 'board.delete') || showAction(role, 'board.publish')) && (
           <div className="relative">
             <button
               type="button"
@@ -164,7 +194,7 @@ function BoardView({ board }: { board: Board }) {
             </button>
             {menuOpen && (
               <div role="menu" className="absolute left-0 z-30 mt-1 w-44 rounded border border-gray-200 bg-white shadow">
-                {can(role, 'board.rename') && (
+                {showAction(role, 'board.rename') && (
                   <button
                     type="button"
                     role="menuitem"
@@ -179,7 +209,21 @@ function BoardView({ board }: { board: Board }) {
                     Rename board
                   </button>
                 )}
-                {can(role, 'board.delete') && (
+                {showAction(role, 'board.publish') && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
+                    onClick={() => {
+                      publish.reset()
+                      publish.mutate(!board.is_public)
+                      setMenuOpen(false)
+                    }}
+                  >
+                    {board.is_public ? 'Make board private' : 'Make board public'}
+                  </button>
+                )}
+                {showAction(role, 'board.delete') && (
                   <button
                     type="button"
                     role="menuitem"
@@ -236,7 +280,7 @@ function BoardView({ board }: { board: Board }) {
           </div>
         </div>
       )}
-      <ErrorBanner error={rename.error ?? remove.error ?? columns.error ?? cards.error ?? move.error} />
+      <ErrorBanner error={rename.error ?? remove.error ?? publish.error ?? columns.error ?? cards.error ?? move.error} />
       <div className="flex items-start gap-4">
       <DndContext sensors={sensors} collisionDetection={collision} onDragEnd={onDragEnd}>
         <div className="flex min-w-0 flex-1 items-start gap-4 overflow-x-auto pb-4">
@@ -251,7 +295,7 @@ function BoardView({ board }: { board: Board }) {
               onOpenCard={(cardId) => setSearchParams({ card: cardId })}
             />
           ))}
-          {can(role, 'column.create') &&
+          {showAction(role, 'column.create') &&
             (addingColumn ? (
               <form
                 onSubmit={(e) => submit(e, () => addColumn.mutate(columnName.trim()))}

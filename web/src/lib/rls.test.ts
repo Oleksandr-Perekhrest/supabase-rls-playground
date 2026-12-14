@@ -1,6 +1,6 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
-import { describeError, expectRows, expectRpc, RlsError } from './rls'
+import { describeError, expectRows, expectRpc, fromStorageError, RlsError } from './rls'
 
 function pgErr(code: string, message: string): PostgrestError {
   return { code, message, details: '', hint: '', name: 'PostgrestError' } as PostgrestError
@@ -11,9 +11,9 @@ describe('expectRows', () => {
     expect(() => expectRows({ data: null, error: pgErr('42501', 'new row violates row-level security policy') }))
       .toThrowError(expect.objectContaining({ kind: 'rejected', code: '42501' }))
   })
-  it('maps a board_visibility 42501 to rejected', () => {
-    expect(() => expectRows({ data: null, error: pgErr('42501', 'board_visibility: only owners can change is_public') }))
-      .toThrowError(expect.objectContaining({ kind: 'rejected', code: '42501' }))
+  it('maps a board_visibility 42501 to guard', () => {
+    expect(() => expectRows({ data: null, error: pgErr('42501', 'board_visibility: only team owners can change board visibility') }))
+      .toThrowError(expect.objectContaining({ kind: 'guard', code: '42501' }))
   })
   it('maps an empty result to filtered', () => {
     expect(() => expectRows({ data: [], error: null })).toThrowError(expect.objectContaining({ kind: 'filtered', code: null }))
@@ -64,5 +64,15 @@ describe('describeError', () => {
       .toBe('Rejected by RLS (42501): permission denied for table teams')
     expect(describeError(new Error('boom'))).toBe('boom')
     expect(describeError('weird')).toBe('weird')
+  })
+})
+
+describe('fromStorageError', () => {
+  it('maps row-level security messages to rejected', () => {
+    expect(fromStorageError({ message: 'new row violates row-level security policy' })).toMatchObject({ kind: 'rejected', code: '42501' })
+  })
+  it('keeps other messages as plain errors', () => {
+    expect(fromStorageError({ message: 'Payload too large' })).not.toBeInstanceOf(RlsError)
+    expect(fromStorageError({ message: 'Payload too large' }).message).toBe('Payload too large')
   })
 })

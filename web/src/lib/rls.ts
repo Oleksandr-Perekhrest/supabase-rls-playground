@@ -16,14 +16,22 @@ export class RlsError extends Error {
   }
 }
 
-const GUARD_PREFIXES = ['demo_guard:', 'last_owner:']
+const GUARD_PREFIXES = ['demo_guard:', 'last_owner:', 'board_visibility:']
 
 function toError(error: PostgrestError): Error {
-  if (error.code === '42501') return new RlsError('rejected', error.code, error.message)
-  if (error.code === 'P0001' && GUARD_PREFIXES.some((p) => error.message.startsWith(p))) {
+  // Guards are classified by message prefix, whatever the code: board_visibility raises 42501.
+  if (GUARD_PREFIXES.some((p) => error.message.startsWith(p))) {
     return new RlsError('guard', error.code, error.message)
   }
+  if (error.code === '42501') return new RlsError('rejected', error.code, error.message)
   return new Error(error.message)
+}
+
+/** Storage errors carry no code: an RLS denial is recognised by its message. */
+export function fromStorageError(e: { message: string }): Error {
+  return /row-level security/i.test(e.message)
+    ? new RlsError('rejected', '42501', e.message)
+    : new Error(e.message)
 }
 
 /** For writes chained with `.select()`: 0 rows back means RLS filtered the row out. */

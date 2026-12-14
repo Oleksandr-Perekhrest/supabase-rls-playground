@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { isDemoTab, leaveDemoTab } from '../demo/storage'
 import { safeNext } from '../lib/safe-next'
 import { supabase } from '../lib/supabase'
 import { AuthLayout, inputClass, primaryButtonClass } from './AuthLayout'
@@ -16,6 +17,13 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+
+  if (isDemoTab()) {
+    // A regular session must live in localStorage, not in this tab's demo storage: leave and reload.
+    leaveDemoTab()
+    window.location.assign(window.location.pathname + window.location.search)
+    return null
+  }
 
   if (user) return <Navigate to={next} replace />
 

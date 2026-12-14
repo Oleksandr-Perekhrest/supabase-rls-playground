@@ -15,11 +15,11 @@ select tests.authenticate_as('victor');
 select throws_ok(
   format($$ insert into card_comments (card_id, body) values (%L, 'v') $$, current_setting('t.card')),
   '42501', null, 'viewer cannot comment');
-select is((select count(*) from card_comments), 1::bigint, 'viewer can read comments');
+select is((select count(*) from card_comments where card_id = current_setting('t.card')::uuid), 1::bigint, 'viewer can read comments');
 
 -- outsider sees nothing
 select tests.authenticate_as('eve');
-select is((select count(*) from card_comments), 0::bigint, 'outsider cannot read comments');
+select is((select count(*) from card_comments where card_id = current_setting('t.card')::uuid), 0::bigint, 'outsider cannot read comments');
 
 -- author edits own comment; another owner cannot edit it
 select tests.authenticate_as('bob');

@@ -4,6 +4,24 @@ export interface ActivityEntry {
   succeeded: boolean
 }
 
+const DENIED_PHRASES: Record<string, string> = {
+  'card.create': 'create a card',
+  'card.edit': 'edit a card',
+  'card.move': 'move a card',
+  'card.delete': 'delete a card',
+  'column.create': 'add a column',
+  'column.edit': 'rename a column',
+  'column.delete': 'delete a column',
+  'comment.create': 'comment',
+  'comment.edit': 'edit a comment',
+  'comment.delete': 'delete a comment',
+  'board.rename': 'rename the board',
+  'board.delete': 'delete the board',
+  'board.publish': 'change board visibility',
+  'attachment.upload': 'upload an attachment',
+  'attachment.delete': 'delete an attachment',
+}
+
 function str(v: unknown): string {
   return typeof v === 'string' ? v : ''
 }
@@ -14,7 +32,11 @@ export function describeActivity(
   columnName: (id: string) => string | undefined,
 ): string {
   const { action, details } = entry
-  if (!entry.succeeded) return `${actorName} tried to ${action} — denied by RLS`
+  if (!entry.succeeded) {
+    // Own keys only: any team member can log an arbitrary action name (e.g. 'constructor').
+    const phrase = Object.hasOwn(DENIED_PHRASES, action) ? DENIED_PHRASES[action] : action
+    return `${actorName} tried to ${phrase} — denied by RLS`
+  }
   switch (action) {
     case 'cards.insert':
       return `${actorName} created card "${str(details.title)}"`

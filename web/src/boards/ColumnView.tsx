@@ -3,7 +3,7 @@ import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
 import { createCard, deleteColumn, renameColumn, type Card, type Column } from './api'
 import { CardTile } from './CardTile'
@@ -19,6 +19,7 @@ type Props = {
 
 export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCard }: Props) {
   const qc = useQueryClient()
+  const showAction = useShowAction()
   const { setNodeRef } = useDroppable({ id: column.id, data: { type: 'column' } })
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -33,14 +34,20 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
   ])
   const rename = useMutation({
     mutationFn: (n: string) => renameColumn(column.id, n),
+    meta: { action: 'column.edit', boardId },
     onSuccess: async () => {
       await refresh()
       setRenaming(false)
     },
   })
-  const remove = useMutation({ mutationFn: () => deleteColumn(column.id), onSuccess: refresh })
+  const remove = useMutation({
+    mutationFn: () => deleteColumn(column.id),
+    meta: { action: 'column.delete', boardId },
+    onSuccess: refresh,
+  })
   const add = useMutation({
     mutationFn: (t: string) => createCard(boardId, column.id, t),
+    meta: { action: 'card.create', boardId },
     onSuccess: async () => {
       await refresh()
       setTitle('')
@@ -48,9 +55,9 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
     },
   })
 
-  const canEdit = can(role, 'card.edit')
-  const canRenameColumn = can(role, 'column.edit')
-  const canDeleteColumn = can(role, 'column.delete')
+  const canEdit = showAction(role, 'card.move')
+  const canRenameColumn = showAction(role, 'column.edit')
+  const canDeleteColumn = showAction(role, 'column.delete')
 
   function onRename(e: FormEvent) {
     e.preventDefault()
@@ -166,7 +173,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           ))}
         </ul>
       </SortableContext>
-      {can(role, 'card.create') &&
+      {showAction(role, 'card.create') &&
         (adding ? (
           <form onSubmit={onAdd} className="space-y-2">
             <input

@@ -1,18 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppLayout } from './auth/AppLayout'
 import { AuthProvider } from './auth/AuthProvider'
 import { LoginPage } from './auth/LoginPage'
 import { RequireAuth } from './auth/RequireAuth'
 import { SignupPage } from './auth/SignupPage'
-import { useAuth } from './auth/useAuth'
 import { BoardPage } from './boards/BoardPage'
 import { InvitePage } from './invites/InvitePage'
+import { PublicBoardPage } from './public/PublicBoardPage'
+import { createMutationCache } from './demo/mutationCache'
+import { LandingPage } from './landing/LandingPage'
 import { TeamPage } from './teams/TeamPage'
 import { TeamSettingsPage } from './teams/TeamSettingsPage'
 import { TeamsPage } from './teams/TeamsPage'
 
-const queryClient = new QueryClient({
+const queryClient: QueryClient = new QueryClient({
+  mutationCache: createMutationCache(() => queryClient),
   defaultOptions: { queries: { retry: false } },
 })
 
@@ -24,21 +27,16 @@ function Placeholder({ title }: { title: string }) {
   )
 }
 
-function Home() {
-  const { user, loading } = useAuth()
-  if (loading) return null
-  return <Navigate to={user ? '/teams' : '/login'} replace />
-}
-
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/public/boards/:boardId" element={<PublicBoardPage />} />
             <Route
               element={
                 <RequireAuth>

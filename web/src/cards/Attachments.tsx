@@ -2,24 +2,27 @@ import { useState, type ChangeEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { validateAttachment } from '../lib/attachments'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
 import { deleteAttachment, uploadAttachment, useAttachments } from './attachmentsApi'
 
-type Props = { cardId: string; teamId: string; role: Role | null }
+type Props = { cardId: string; teamId: string; boardId: string; role: Role | null }
 
-export function Attachments({ cardId, teamId, role }: Props) {
+export function Attachments({ cardId, teamId, boardId, role }: Props) {
   const qc = useQueryClient()
+  const showAction = useShowAction()
   const list = useAttachments(teamId, cardId)
   const [validationError, setValidationError] = useState<string | null>(null)
   const refresh = () => qc.invalidateQueries({ queryKey: ['attachments', cardId] })
 
   const upload = useMutation({
     mutationFn: (file: File) => uploadAttachment(teamId, cardId, file),
+    meta: { action: 'attachment.upload', boardId },
     onSuccess: refresh,
   })
   const remove = useMutation({
     mutationFn: (name: string) => deleteAttachment(teamId, cardId, name),
+    meta: { action: 'attachment.delete', boardId },
     onSuccess: refresh,
   })
 
@@ -36,7 +39,7 @@ export function Attachments({ cardId, teamId, role }: Props) {
 
   // Storage list() returns no owner (verified against Storage in the local stack), so Delete is shown
   // to owners only; RLS still lets uploaders delete their own files.
-  const canDelete = can(role, 'attachment.delete')
+  const canDelete = showAction(role, 'attachment.delete')
 
   return (
     <section role="region" aria-label="Attachments" className="space-y-2">
@@ -68,7 +71,7 @@ export function Attachments({ cardId, teamId, role }: Props) {
           </li>
         ))}
       </ul>
-      {can(role, 'attachment.upload') && (
+      {showAction(role, 'attachment.upload') && (
         <label className="block text-sm">
           Attach file
           <input

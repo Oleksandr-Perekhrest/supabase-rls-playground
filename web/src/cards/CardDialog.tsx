@@ -4,7 +4,7 @@ import { useAuth } from '../auth/useAuth'
 import { cardsInColumn } from '../boards/moves'
 import { useBoardMutations, useCards, useColumns, type Board, type Card } from '../boards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import { positionForDrop } from '../lib/position'
 import { useMembers, useMyRole } from '../teams/api'
 import { deleteCard, updateCard } from './api'
@@ -53,6 +53,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const { user } = useAuth()
   const qc = useQueryClient()
   const role = useMyRole(board.team_id)
+  const showAction = useShowAction()
   const members = useMembers(board.team_id)
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
@@ -62,12 +63,13 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const [assigneeId, setAssigneeId] = useState(card.assignee_id ?? '')
   const [confirming, setConfirming] = useState(false)
 
-  const canEdit = can(role, 'card.edit')
-  const canDelete = can(role, 'card.delete', { isCreator: card.created_by === user?.id })
+  const canEdit = showAction(role, 'card.edit')
+  const canDelete = showAction(role, 'card.delete', { isCreator: card.created_by === user?.id })
 
   const save = useMutation({
     mutationFn: () =>
       updateCard(card.id, { title: title.trim(), description, assignee_id: assigneeId || null }),
+    meta: { action: 'card.edit', boardId: board.id, details: { title: card.title } },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       onClose()
@@ -75,6 +77,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   })
   const remove = useMutation({
     mutationFn: () => deleteCard(card.id),
+    meta: { action: 'card.delete', boardId: board.id, details: { title: card.title } },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       onClose()
@@ -173,8 +176,8 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
           <CloseButton onClose={onClose} />
         </div>
       </form>
-      <Attachments cardId={card.id} teamId={board.team_id} role={role} />
-      <Comments cardId={card.id} teamId={board.team_id} role={role} />
+      <Attachments cardId={card.id} teamId={board.team_id} boardId={board.id} role={role} />
+      <Comments cardId={card.id} teamId={board.team_id} boardId={board.id} role={role} />
     </Shell>
   )
 }

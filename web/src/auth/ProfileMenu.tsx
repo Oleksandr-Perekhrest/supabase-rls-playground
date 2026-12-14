@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { expectRows } from '../lib/rls'
 import { supabase } from '../lib/supabase'
+import { usePanelPinned } from '../demo/prefs'
+import { isDemoUser } from '../demo/session'
 import { useAuth } from './useAuth'
 import { profileKey, useProfile } from './useProfile'
 
@@ -13,6 +15,7 @@ export function ProfileMenu() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
+  const [pinned, setPinned] = usePanelPinned()
 
   const rename = useMutation({
     mutationFn: async (displayName: string) =>
@@ -60,11 +63,24 @@ export function ProfileMenu() {
           >
             Edit display name
           </button>
+          {!isDemoUser(user) && (
+            <button
+              type="button"
+              role="menuitem"
+              className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
+              onClick={() => {
+                setPinned(!pinned)
+                setOpen(false)
+              }}
+            >
+              {pinned ? 'Hide RLS panel' : 'Show RLS panel'}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
             className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-            onClick={() => void supabase.auth.signOut()}
+            onClick={() => void supabase.auth.signOut({ scope: 'local' })}
           >
             Log out
           </button>

@@ -13,10 +13,10 @@ insert into card_comments (card_id, author_id, body)
 
 -- private board: anon sees nothing
 select tests.authenticate_as_anon();
-select is((select count(*) from boards), 0::bigint, 'anon sees no boards while private');
-select is((select count(*) from columns), 0::bigint, 'anon sees no columns while private');
-select is((select count(*) from cards), 0::bigint, 'anon sees no cards while private');
-select is((select count(*) from card_comments), 0::bigint, 'anon sees no comments while private');
+select is((select count(*) from boards where id = current_setting('t.board')::uuid), 0::bigint, 'anon sees no boards while private');
+select is((select count(*) from columns where board_id = current_setting('t.board')::uuid), 0::bigint, 'anon sees no columns while private');
+select is((select count(*) from cards where board_id = current_setting('t.board')::uuid), 0::bigint, 'anon sees no cards while private');
+select is((select count(*) from card_comments where card_id = current_setting('t.card')::uuid), 0::bigint, 'anon sees no comments while private');
 
 -- the assignee profile is hidden while the board is private
 select is((select count(*) from profiles where id = tests.get_user_id('bob')), 0::bigint, 'anon sees no assignee profile while private');
@@ -28,10 +28,10 @@ select is((select count(*) from u), 1::bigint, 'owner publishes the board');
 
 -- public: anon can read
 select tests.authenticate_as_anon();
-select is((select count(*) from boards), 1::bigint, 'anon sees the public board');
+select is((select count(*) from boards where id = current_setting('t.board')::uuid), 1::bigint, 'anon sees the public board');
 select is((select count(*) from columns where board_id = current_setting('t.board')::uuid), 1::bigint, 'anon sees its column');
 select is((select count(*) from cards where board_id = current_setting('t.board')::uuid), 1::bigint, 'anon sees its card');
-select is((select count(*) from card_comments), 1::bigint, 'anon sees its comments');
+select is((select count(*) from card_comments where card_id = current_setting('t.card')::uuid), 1::bigint, 'anon sees its comments');
 select is((select count(*) from profiles where id = tests.get_user_id('bob')), 1::bigint, 'anon sees the assignee profile');
 select is((select count(*) from profiles where id = tests.get_user_id('victor')), 0::bigint, 'anon does not see a profile unrelated to the board');
 

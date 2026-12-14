@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createBoard, useBoards } from '../boards/api'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useMyRole, useTeam } from './api'
 
@@ -10,12 +10,14 @@ export function TeamPage() {
   const { teamId = '' } = useParams()
   const team = useTeam(teamId)
   const role = useMyRole(teamId)
+  const showAction = useShowAction()
   const boards = useBoards(teamId)
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const create = useMutation({
     mutationFn: (n: string) => createBoard(teamId, n),
+    meta: { action: 'board.create' },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['boards', teamId] })
       setOpen(false)
@@ -42,7 +44,7 @@ export function TeamPage() {
           </div>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Boards</h2>
-            {can(role, 'board.create') && (
+            {showAction(role, 'board.create') && (
               <button
                 type="button"
                 className="rounded bg-gray-900 px-3 py-1.5 text-sm text-white"

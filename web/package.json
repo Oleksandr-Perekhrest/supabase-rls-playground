@@ -12,7 +12,8 @@
     "test:unit": "vitest run",
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "test:e2e": "playwright test",
-    "gen:types": "supabase gen types typescript > src/lib/database.types.ts"
+    "gen:types": "supabase gen types typescript > src/lib/database.types.ts",
+    "gen:policies": "../scripts/gen-policies.sh"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

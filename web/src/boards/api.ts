@@ -24,14 +24,15 @@ export function useBoards(teamId: string) {
   })
 }
 
-export function useBoard(boardId: string) {
+export function useBoard(boardId: string | null) {
   return useQuery({
     queryKey: ['board', boardId],
+    enabled: boardId !== null,
     queryFn: async (): Promise<Board | null> => {
       const { data, error } = await supabase
         .from('boards')
         .select('id, team_id, name, is_public')
-        .eq('id', boardId)
+        .eq('id', boardId!)
         .maybeSingle()
       if (error) throw error
       return data
@@ -147,6 +148,7 @@ export function useBoardMutations(boardId: string) {
   const move = useMutation({
     mutationFn: (v: { cardId: string; columnId: string; position: number }) =>
       moveCard(v.cardId, v.columnId, v.position),
+    meta: { action: 'card.move', boardId },
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: cardsKey })
       const previous = qc.getQueryData<Card[]>(cardsKey)
@@ -187,4 +189,12 @@ export function useActivity(boardId: string) {
       return data.map((r) => ({ ...r, details: (r.details ?? {}) as Record<string, unknown> }))
     },
   })
+}
+
+export async function setBoardPublic(boardId: string, isPublic: boolean) {
+  return expectRows(await supabase.from('boards').update({ is_public: isPublic }).eq('id', boardId).select('id'))
+}
+
+export function publicBoardLink(boardId: string): string {
+  return `${window.location.origin}/public/boards/${boardId}`
 }

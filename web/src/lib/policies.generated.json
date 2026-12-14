@@ -1,0 +1,415 @@
+[
+  {
+    "name": "activity_log_select",
+    "schema": "public",
+    "table": "activity_log",
+    "command": "select",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.is_team_member(team_id)",
+    "check": null,
+    "comment": "Team members can read their team's activity log. Nobody can insert, edit or delete entries directly."
+  },
+  {
+    "name": "boards_delete",
+    "schema": "public",
+    "table": "boards",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.has_role_at_least(team_id, 'owner'::team_role)",
+    "check": null,
+    "comment": "Only team owners can delete boards."
+  },
+  {
+    "name": "boards_insert",
+    "schema": "public",
+    "table": "boards",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "private.has_role_at_least(team_id, 'member'::team_role)",
+    "comment": "Owners and members can create boards in their team."
+  },
+  {
+    "name": "boards_select_member",
+    "schema": "public",
+    "table": "boards",
+    "command": "select",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.is_team_member(team_id)",
+    "check": null,
+    "comment": "Team members can see their team's boards. Reads the row's own team_id (not a lookup by id), so INSERT ... RETURNING works for members."
+  },
+  {
+    "name": "boards_select_public",
+    "schema": "public",
+    "table": "boards",
+    "command": "select",
+    "roles": [
+      "anon",
+      "authenticated"
+    ],
+    "using": "is_public",
+    "check": null,
+    "comment": "Anyone, including logged-out visitors, can see public boards."
+  },
+  {
+    "name": "boards_update",
+    "schema": "public",
+    "table": "boards",
+    "command": "update",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.has_role_at_least(team_id, 'member'::team_role)",
+    "check": "private.has_role_at_least(team_id, 'member'::team_role)",
+    "comment": "Owners and members can edit boards in their team (making a board public is further restricted to owners by a trigger)."
+  },
+  {
+    "name": "card_comments_delete",
+    "schema": "public",
+    "table": "card_comments",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "((author_id = ( SELECT auth.uid() AS uid)) OR private.board_role_at_least(private.card_board(card_id), 'owner'::team_role))",
+    "check": null,
+    "comment": "Authors can delete their own comments; team owners can delete any comment on their boards."
+  },
+  {
+    "name": "card_comments_insert",
+    "schema": "public",
+    "table": "card_comments",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "((author_id = ( SELECT auth.uid() AS uid)) AND private.board_role_at_least(private.card_board(card_id), 'member'::team_role))",
+    "comment": "Owners and members can comment on cards of their team's boards, as themselves."
+  },
+  {
+    "name": "card_comments_select",
+    "schema": "public",
+    "table": "card_comments",
+    "command": "select",
+    "roles": [
+      "anon",
+      "authenticated"
+    ],
+    "using": "private.can_read_board(private.card_board(card_id))",
+    "check": null,
+    "comment": "Anyone who can see a board can see the comments on its cards."
+  },
+  {
+    "name": "card_comments_update",
+    "schema": "public",
+    "table": "card_comments",
+    "command": "update",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "((author_id = ( SELECT auth.uid() AS uid)) AND private.board_role_at_least(private.card_board(card_id), 'member'::team_role))",
+    "check": "((author_id = ( SELECT auth.uid() AS uid)) AND private.board_role_at_least(private.card_board(card_id), 'member'::team_role))",
+    "comment": "You can edit only your own comments, while you are still an owner or member of the team."
+  },
+  {
+    "name": "cards_delete",
+    "schema": "public",
+    "table": "cards",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "(private.board_role_at_least(board_id, 'owner'::team_role) OR (private.board_role_at_least(board_id, 'member'::team_role) AND (created_by = ( SELECT auth.uid() AS uid))))",
+    "check": null,
+    "comment": "Owners can delete any card; members can delete only cards they created."
+  },
+  {
+    "name": "cards_insert",
+    "schema": "public",
+    "table": "cards",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "(private.board_role_at_least(board_id, 'member'::team_role) AND private.column_in_board(column_id, board_id) AND ((assignee_id IS NULL) OR private.is_member_of_board_team(assignee_id, board_id)) AND (created_by = ( SELECT auth.uid() AS uid)))",
+    "comment": "Owners and members can create cards, as themselves, in a column of that board; the assignee must be a team member."
+  },
+  {
+    "name": "cards_select",
+    "schema": "public",
+    "table": "cards",
+    "command": "select",
+    "roles": [
+      "anon",
+      "authenticated"
+    ],
+    "using": "private.can_read_board(board_id)",
+    "check": null,
+    "comment": "Anyone who can see a board can see its cards."
+  },
+  {
+    "name": "cards_update",
+    "schema": "public",
+    "table": "cards",
+    "command": "update",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.board_role_at_least(board_id, 'member'::team_role)",
+    "check": "(private.board_role_at_least(board_id, 'member'::team_role) AND private.column_in_board(column_id, board_id) AND ((assignee_id IS NULL) OR private.is_member_of_board_team(assignee_id, board_id)))",
+    "comment": "Owners and members can edit cards; the column must belong to the card's board and the assignee must be a team member."
+  },
+  {
+    "name": "columns_delete",
+    "schema": "public",
+    "table": "columns",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.board_role_at_least(board_id, 'owner'::team_role)",
+    "check": null,
+    "comment": "Only team owners can delete columns."
+  },
+  {
+    "name": "columns_insert",
+    "schema": "public",
+    "table": "columns",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "private.board_role_at_least(board_id, 'member'::team_role)",
+    "comment": "Owners and members can add columns to their team's boards."
+  },
+  {
+    "name": "columns_select",
+    "schema": "public",
+    "table": "columns",
+    "command": "select",
+    "roles": [
+      "anon",
+      "authenticated"
+    ],
+    "using": "private.can_read_board(board_id)",
+    "check": null,
+    "comment": "Anyone who can see a board can see its columns."
+  },
+  {
+    "name": "columns_update",
+    "schema": "public",
+    "table": "columns",
+    "command": "update",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.board_role_at_least(board_id, 'member'::team_role)",
+    "check": "private.board_role_at_least(board_id, 'member'::team_role)",
+    "comment": "Owners and members can rename and reorder columns on their team's boards."
+  },
+  {
+    "name": "profiles_select",
+    "schema": "public",
+    "table": "profiles",
+    "command": "select",
+    "roles": [
+      "anon",
+      "authenticated"
+    ],
+    "using": "((id = ( SELECT auth.uid() AS uid)) OR private.shares_team_with(id) OR private.is_public_profile(id))",
+    "check": null,
+    "comment": "You can see your own profile, profiles of people who share a team with you, and assignees or commenters on public boards."
+  },
+  {
+    "name": "profiles_update",
+    "schema": "public",
+    "table": "profiles",
+    "command": "update",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "(id = ( SELECT auth.uid() AS uid))",
+    "check": "(id = ( SELECT auth.uid() AS uid))",
+    "comment": "You can update only your own profile (display name and avatar only, enforced by column grants)."
+  },
+  {
+    "name": "team_invites_delete",
+    "schema": "public",
+    "table": "team_invites",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.has_role_at_least(team_id, 'owner'::team_role)",
+    "check": null,
+    "comment": "Only team owners can revoke invites."
+  },
+  {
+    "name": "team_invites_insert",
+    "schema": "public",
+    "table": "team_invites",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "(private.has_role_at_least(team_id, 'owner'::team_role) AND (created_by = ( SELECT auth.uid() AS uid)))",
+    "comment": "Only team owners can create invites, as themselves."
+  },
+  {
+    "name": "team_invites_select",
+    "schema": "public",
+    "table": "team_invites",
+    "command": "select",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.has_role_at_least(team_id, 'owner'::team_role)",
+    "check": null,
+    "comment": "Only team owners can see invites."
+  },
+  {
+    "name": "team_members_delete",
+    "schema": "public",
+    "table": "team_members",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "(private.has_role_at_least(team_id, 'owner'::team_role) OR (user_id = ( SELECT auth.uid() AS uid)))",
+    "check": null,
+    "comment": "Owners can remove members; anyone can remove themselves (leave the team)."
+  },
+  {
+    "name": "team_members_insert",
+    "schema": "public",
+    "table": "team_members",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "private.has_role_at_least(team_id, 'owner'::team_role)",
+    "comment": "Only team owners can add members."
+  },
+  {
+    "name": "team_members_select",
+    "schema": "public",
+    "table": "team_members",
+    "command": "select",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.is_team_member(team_id)",
+    "check": null,
+    "comment": "Team members can see who else is in their team."
+  },
+  {
+    "name": "team_members_update",
+    "schema": "public",
+    "table": "team_members",
+    "command": "update",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.has_role_at_least(team_id, 'owner'::team_role)",
+    "check": "private.has_role_at_least(team_id, 'owner'::team_role)",
+    "comment": "Only team owners can change member roles."
+  },
+  {
+    "name": "teams_delete",
+    "schema": "public",
+    "table": "teams",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.has_role_at_least(id, 'owner'::team_role)",
+    "check": null,
+    "comment": "Only team owners can delete the team."
+  },
+  {
+    "name": "teams_insert",
+    "schema": "public",
+    "table": "teams",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "(created_by = ( SELECT auth.uid() AS uid))",
+    "comment": "Any signed-in user can create a team as themselves."
+  },
+  {
+    "name": "teams_select",
+    "schema": "public",
+    "table": "teams",
+    "command": "select",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.is_team_member(id)",
+    "check": null,
+    "comment": "Team members can see their teams."
+  },
+  {
+    "name": "teams_update",
+    "schema": "public",
+    "table": "teams",
+    "command": "update",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "private.has_role_at_least(id, 'owner'::team_role)",
+    "check": "private.has_role_at_least(id, 'owner'::team_role)",
+    "comment": "Only team owners can rename the team."
+  },
+  {
+    "name": "card_attachments_delete",
+    "schema": "storage",
+    "table": "objects",
+    "command": "delete",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "((bucket_id = 'card-attachments'::text) AND (private.has_role_at_least(private.try_uuid((storage.foldername(name))[1]), 'owner'::team_role) OR ((owner_id = (( SELECT auth.uid() AS uid))::text) AND private.has_role_at_least(private.try_uuid((storage.foldername(name))[1]), 'member'::team_role))))",
+    "check": null,
+    "comment": "Team owners can delete any attachment in their team; uploaders can delete their own while they are still a member or owner of that team."
+  },
+  {
+    "name": "card_attachments_insert",
+    "schema": "storage",
+    "table": "objects",
+    "command": "insert",
+    "roles": [
+      "authenticated"
+    ],
+    "using": null,
+    "check": "((bucket_id = 'card-attachments'::text) AND (array_length(storage.foldername(name), 1) = 2) AND ((private.try_uuid((storage.foldername(name))[1]))::text = (storage.foldername(name))[1]) AND ((private.try_uuid((storage.foldername(name))[2]))::text = (storage.foldername(name))[2]) AND private.has_role_at_least(private.try_uuid((storage.foldername(name))[1]), 'member'::team_role) AND private.card_in_team(private.try_uuid((storage.foldername(name))[2]), private.try_uuid((storage.foldername(name))[1])))",
+    "comment": "Owners and members can upload attachments to a card that belongs to the team in the path; paths must be exactly {team_uuid}/{card_uuid}/file with canonical lowercase uuids."
+  },
+  {
+    "name": "card_attachments_select",
+    "schema": "storage",
+    "table": "objects",
+    "command": "select",
+    "roles": [
+      "authenticated"
+    ],
+    "using": "((bucket_id = 'card-attachments'::text) AND private.is_team_member(private.try_uuid((storage.foldername(name))[1])))",
+    "check": null,
+    "comment": "Team members can read attachments under their team's folder."
+  }
+]

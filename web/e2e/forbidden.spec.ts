@@ -1,0 +1,149 @@
+import { randomUUID } from 'node:crypto'
+import { expect, test, type Page } from '@playwright/test'
+import { demoLogin } from './demo'
+import { inviteAndJoin, signUp } from './helpers'
+
+async function openProductLaunch(page: Page) {
+  await page.getByRole('link', { name: 'Acme Demo Team' }).click()
+  await page.getByRole('link', { name: 'Product Launch' }).click()
+  await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+}
+
+async function addCard(page: Page, column: string, title: string) {
+  const col = page.getByRole('region', { name: column })
+  await col.getByRole('button', { name: 'Add card' }).click()
+  await col.getByLabel('Card title').fill(title)
+  await col.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(col.getByTestId('card').filter({ hasText: title })).toBeVisible()
+}
+
+test('a viewer edit is filtered by RLS, never shown as saved, and logged', async ({ page, browser }) => {
+  const s = randomUUID().slice(0, 8)
+  await demoLogin(page, 'Bob (member)')
+  await openProductLaunch(page)
+  await addCard(page, 'To do', `Forbidden ${s}`)
+
+  const ctxB = await browser.newContext()
+  const b = await ctxB.newPage()
+  await demoLogin(b, 'Victor (viewer)')
+  await openProductLaunch(b)
+  await expect(b.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+
+  // Baseline on page A: the newest feed entry is Bob's own create, so no stale denial can satisfy the final check.
+  const feed = page.getByRole('complementary', { name: 'Activity' }).getByRole('listitem')
+  await expect(feed.first()).toContainText(`Bob created card "Forbidden ${s}"`)
+
+  await b.getByLabel('Try forbidden actions').check()
+  await expect(b.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
+  await b.getByTestId('card').filter({ hasText: `Forbidden ${s}` }).click()
+  const dialog = b.getByRole('dialog')
+  await dialog.getByLabel('Title').fill(`Hacked ${s}`)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+
+  const panel = b.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('Edit cards')
+  await expect(panel).toContainText('Filtered out by RLS')
+  await expect(panel).toContainText('cards_update')
+  // Not shown as saved: the dialog stays open with an error, and the tile keeps its old title.
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(b.getByTestId('card').filter({ hasText: `Hacked ${s}` })).toHaveCount(0)
+  await b.reload()
+  await expect(b.getByTestId('card').filter({ hasText: `Forbidden ${s}` })).toBeVisible()
+  await expect(b.getByTestId('card').filter({ hasText: `Hacked ${s}` })).toHaveCount(0)
+
+  // Live, without a reload: the denial is now the newest entry (it is newer than Bob's create).
+  await expect(feed.first()).toContainText('Victor tried to edit a card — denied by RLS')
+  await ctxB.close()
+})
+
+test('the demo guard answers before RLS', async ({ page }) => {
+  await demoLogin(page, 'Bob (member)')
+  await page.getByLabel('Try forbidden actions').check()
+  await page.getByRole('link', { name: 'Acme Demo Team' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByLabel('Invite role').selectOption('member')
+  await page.getByRole('button', { name: 'Create invite' }).click()
+  const panel = page.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('Demo guard (not RLS)')
+  await expect(panel).toContainText('On a regular team, RLS would decide with:')
+  await expect(panel).toContainText('team_invites_insert')
+  await expect(panel).not.toContainText('it allows you; the trigger blocked you')
+  await expect(panel).not.toContainText('42501')
+})
+
+test('a viewer insert is rejected by RLS', async ({ browser }) => {
+  const ownerCtx = await browser.newContext()
+  const viewerCtx = await browser.newContext()
+  const owner = await ownerCtx.newPage()
+  const viewer = await viewerCtx.newPage()
+  await signUp(owner, 'Owner Forbidden')
+  await owner.getByRole('button', { name: 'Create team' }).click()
+  await owner.getByLabel('Team name').fill('Forbidden Team')
+  await owner.getByRole('button', { name: 'Create', exact: true }).click()
+  await owner.getByRole('link', { name: 'Forbidden Team' }).click()
+  await owner.getByRole('button', { name: 'New board' }).click()
+  await owner.getByLabel('Board name').fill('Forbidden Board')
+  await owner.getByRole('button', { name: 'Create', exact: true }).click()
+  const teamId = /\/teams\/([^/]+)/.exec(owner.url())![1]!
+
+  await signUp(viewer, 'Viewer Forbidden')
+  await inviteAndJoin(owner, teamId, 'viewer', viewer)
+  await viewer.getByRole('link', { name: 'Forbidden Board' }).click()
+  await viewer.getByRole('button', { name: 'Account' }).click()
+  await viewer.getByRole('menuitem', { name: 'Show RLS panel' }).click()
+  await viewer.getByLabel('Try forbidden actions').check()
+
+  const col = viewer.getByRole('region', { name: 'To do' })
+  await col.getByRole('button', { name: 'Add card' }).click()
+  await col.getByLabel('Card title').fill('Nope')
+  await col.getByRole('button', { name: 'Add', exact: true }).click()
+  const panel = viewer.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('Rejected by RLS (error 42501)')
+  await expect(panel).toContainText('cards_insert')
+  await expect(col.getByText('Nope', { exact: true })).toHaveCount(0)
+  // Hiding the panel also switches the mode off: the viewer is back to the real capabilities.
+  await viewer.getByRole('button', { name: 'Account' }).click()
+  await viewer.getByRole('menuitem', { name: 'Hide RLS panel' }).click()
+  await expect(viewer.getByLabel('Try forbidden actions')).toHaveCount(0)
+  await expect(col.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+  await ownerCtx.close()
+  await viewerCtx.close()
+})
+
+test('forbidden mode does not leak from a demo tab into a regular account', async ({ browser, page }) => {
+  const ownerCtx = await browser.newContext()
+  const owner = await ownerCtx.newPage()
+  await signUp(owner, 'Owner Leak')
+  await owner.getByRole('button', { name: 'Create team' }).click()
+  await owner.getByLabel('Team name').fill('Leak Team')
+  await owner.getByRole('button', { name: 'Create', exact: true }).click()
+  await owner.getByRole('link', { name: 'Leak Team' }).click()
+  await owner.getByRole('button', { name: 'New board' }).click()
+  await owner.getByLabel('Board name').fill('Leak Board')
+  await owner.getByRole('button', { name: 'Create', exact: true }).click()
+  const teamId = /\/teams\/([^/]+)/.exec(owner.url())![1]!
+
+  await demoLogin(page, 'Bob (member)')
+  await page.getByLabel('Try forbidden actions').check()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Log out' }).click()
+  await page.waitForURL((u) => u.pathname === '/')
+  // Logging out already left demo mode; the no-logout path is covered by 'signing up from a demo tab'.
+  await signUp(page, 'Viewer Leak')
+  expect(await page.evaluate(() => sessionStorage.getItem('demo-tab-id'))).toBeNull()
+  await inviteAndJoin(owner, teamId, 'viewer', page)
+  await page.getByRole('link', { name: 'Leak Board' }).click()
+  await expect(page.getByRole('heading', { name: 'Leak Board' })).toBeVisible()
+  await expect(page.getByLabel('Try forbidden actions')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+  await ownerCtx.close()
+})
+
+test('an allowed action shows Allowed by RLS', async ({ page }) => {
+  const s = randomUUID().slice(0, 8)
+  await demoLogin(page, 'Bob (member)')
+  await openProductLaunch(page)
+  await addCard(page, 'To do', `Allowed ${s}`)
+  await expect(page.getByRole('status', { name: 'Last attempt' })).toContainText('Allowed by RLS')
+})
