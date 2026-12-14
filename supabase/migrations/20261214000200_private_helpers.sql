@@ -309,3 +309,38 @@ grant execute on function private.is_public_profile(uuid) to anon, authenticated
 -- profiles_select now serves anon too and calls shares_team_with directly.
 -- For anon auth.uid() is null, so it simply returns false.
 grant execute on function private.shares_team_with(uuid) to anon;
+
+-- Storage helpers. try_uuid never raises: storage paths are client-controlled text.
+create function private.try_uuid(p text)
+returns uuid
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  return p::uuid;
+exception when others then
+  return null;
+end;
+$$;
+
+create function private.card_in_team(p_card_id uuid, p_team_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.cards c
+    join public.boards b on b.id = c.board_id
+    where c.id = p_card_id and b.team_id = p_team_id
+  );
+$$;
+
+-- Called by storage.objects policies, which are to authenticated only.
+revoke execute on function private.try_uuid(text) from public, anon;
+revoke execute on function private.card_in_team(uuid, uuid) from public, anon;
+grant execute on function private.try_uuid(text) to authenticated;
+grant execute on function private.card_in_team(uuid, uuid) to authenticated;
