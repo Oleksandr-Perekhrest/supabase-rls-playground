@@ -23,7 +23,7 @@
 - Demo/ghost credentials (email, password, phone) can't be changed through GoTrue (Task 1 trigger). Plan 4 must therefore restore credentials with SQL (security definer, runs as `postgres`), **not** with `auth.admin.updateUserById`. That call runs as `supabase_auth_admin` and is blocked.
 - The frontend holds no security logic (unchanged). "Try forbidden actions" only stops hiding buttons. Every outcome shown comes from the real response.
 - Every mutation that targets rows keeps Plan 2's contract (`.select(...)` + `expectRows`) and now also sets `meta: { action: Action, boardId?: string, details?: Record<string, unknown> }`.
-- Error contract additions: the client classifies an error as a guard **by message prefix, whatever its code**. Prefixes: `demo_guard:`, `last_owner:`, `board_visibility:` (the latter has code `42501`). The credential lock raises `P0001` `demo_guard: demo account credentials are locked`.
+- Error contract additions: the client classifies an error as a guard **by message prefix, whatever its code**. Prefixes: `demo_guard:`, `last_owner:`, `board_visibility:` (the latter has code `42501`). The credential lock raises `P0001` `demo_guard: demo account credentials are locked`. The demo visibility lock raises `P0001` `demo_guard: board visibility is locked in the shared demo`.
 - `profiles` is always selected with explicit columns `id, display_name, avatar_url` (anon has column grants only).
 - Code never looks a team or board up by name. The public demo board is found with `rpc('demo_public_board_id')`.
 - Migrations merged before are never edited. The new migration is `20261214001100_demo_experience.sql`. After it, run `supabase db reset`, then `npm run gen:types` and `npm run gen:policies` (CI diffs both).
@@ -66,7 +66,8 @@ web/
   src/demo/attempts.ts                           external store: recordAttempt, useLastAttempt
   src/demo/capabilities.ts                       pure: capabilityRows, ACTION_LABELS
   src/demo/prefs.ts                              useForbiddenMode, usePanelPinned, useShowAction
-  src/demo/mutationCache.ts                      createMutationCache + MutationMeta typing
+  src/demo/attemptResult.ts                      pure: handleMutationResult, AttemptMeta
+  src/demo/mutationCache.ts                      createMutationCache + Register mutationMeta typing
   src/demo/useCurrentTeamId.ts
   src/demo/RlsPanel.tsx
   src/landing/LandingPage.tsx
@@ -88,17 +89,19 @@ Routes after this plan: `/` landing (for everyone; signed-in users also see "Ope
 
 **Files:**
 - Create: `supabase/migrations/20261214001100_demo_experience.sql`, `supabase/tests/database/120-demo-experience.test.sql`
-- Modify: `supabase/tests/database/050-public-boards.test.sql`, `web/src/lib/database.types.ts` (regenerated)
+- Modify: `supabase/tests/database/050-public-boards.test.sql`, `supabase/tests/database/030-boards-cards.test.sql`, `supabase/config.jsonc`, `web/src/lib/database.types.ts` (regenerated)
 
 **Interfaces:**
 - Produces: trigger `lock_demo_credentials` (`before update on auth.users`, function `private.lock_demo_credentials()`, **security invoker**, `search_path = ''`). It raises `P0001` `demo_guard: demo account credentials are locked` when `current_user = 'supabase_auth_admin'`, `old.raw_app_meta_data->>'kind' in ('demo','ghost')`, and any of `email`, `encrypted_password`, `phone`, `email_change`, `phone_change` is distinct from old. Every other update (e.g. `last_sign_in_at`) and every update by other roles passes.
 - Produces: `private.seed_demo_data()` replaced by `create or replace`. The body is the 0700 version verbatim plus a second Acme board: `Public Roadmap`, `is_public = true`, columns `Planned` (1), `Building` (2), `Shipped` (3), cards `Dark mode` (Planned, assignee bob), `Calendar view` (Planned), `Mobile app` (Building, assignee dan), `Public boards` (Shipped, assignee alice), all `created_by` alice, and one comment by alice on `Public boards`: `Anyone with the link can read this board, even without an account.` `Product Launch` stays private.
-- Produces: `public.demo_public_board_id() returns uuid`, `language sql stable security definer set search_path = ''`. It returns the id of the oldest board with `is_public` on a team with `is_demo`, or null. Execute is granted to `anon, authenticated` (F6 default privileges strip it otherwise).
+- Produces: `public.demo_public_board_id() returns uuid`, `language sql stable security definer set search_path = ''`. It returns the first board with `is_public` on a team with `is_demo`, `order by created_at, id`, or null. The `id` tie-break is needed because seeded boards share one transaction's `created_at`. Execute is granted to `anon, authenticated` (F6 default privileges strip it otherwise).
+- Produces: trigger `boards_lock_demo_visibility` (`before update of is_public on public.boards`, function `private.demo_guard_board_visibility()`, security definer, `search_path = ''`). For end users (`auth.uid()` not null), changing `is_public` on a board of an `is_demo` team raises `P0001` `demo_guard: board visibility is locked in the shared demo`. This keeps Public Roadmap public and Product Launch private, the "skeleton" of spec §8.6. The name sorts after `boards_guard_visibility`, and BEFORE triggers fire in name order, so a demo **member** still gets `board_visibility:` (42501) first. Only the demo owner reaches the demo guard.
 
-- [ ] **Step 1: Write the failing test** `120-demo-experience.test.sql` (same begin/plan/finish/rollback shape as 090):
+- [ ] **Step 1: Write the failing test** `120-demo-experience.test.sql` (same begin / `plan(n)` / `finish()` / rollback shape as 090; `n` = the number of assertions below). The `::name` cast is required: with three untyped literals pgTAP picks the `(table, trigger, description)` overload and reports `not ok` even for an existing trigger (checked locally).
 
 ```sql
-select has_trigger('auth', 'users', 'lock_demo_credentials');
+select has_trigger('auth', 'users', 'lock_demo_credentials'::name, 'demo credential lock exists');
+select has_trigger('public', 'boards', 'boards_lock_demo_visibility'::name, 'demo visibility lock exists');
 select ok(exists(select 1 from boards where name = 'Public Roadmap' and is_public), 'seeded Public Roadmap is public');
 select ok(exists(select 1 from boards where name = 'Product Launch' and not is_public), 'Product Launch stays private');
 select is((select count(*)::int from columns c join boards b on b.id = c.board_id where b.name = 'Public Roadmap'), 3);
@@ -108,15 +111,35 @@ select ok(has_function_privilege('authenticated', 'public.demo_public_board_id()
 -- postgres (cron/reset path) may still change demo credentials
 select lives_ok($$ update auth.users set encrypted_password = extensions.crypt('x', extensions.gen_salt('bf'))
   where raw_app_meta_data->>'demo_key' = 'alice' $$, 'postgres can restore demo credentials');
--- anon sees the seeded public board through RLS, Eve does not see Product Launch
+-- anon sees the seeded public board through RLS
 select tests.authenticate_as_anon();
 select is((select count(*)::int from boards where name = 'Public Roadmap'), 1);
 select tests.clear_authentication();
-update boards set is_public = false where name = 'Public Roadmap';
+-- seeded (demo) users: tests.authenticate_as only knows @test.local users, so set the claims directly
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from profiles where demo_key = 'eve'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+select is((select count(*)::int from boards where name = 'Product Launch'), 0, 'Eve does not see Product Launch');
+reset role;
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from profiles where demo_key = 'alice'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+select throws_ok($$ update boards set is_public = false where name = 'Public Roadmap' $$, 'P0001',
+  'demo_guard: board visibility is locked in the shared demo', 'demo owner cannot unpublish the demo board');
+select lives_ok($$ update boards set name = name where name = 'Public Roadmap' $$, 'demo owner can still rename');
+reset role;
+select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from profiles where demo_key = 'bob'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+select throws_ok($$ update boards set is_public = true where name = 'Product Launch' $$, '42501', null,
+  'demo member hits board_visibility first');
+reset role;
+select set_config('request.jwt.claims', '', true);
+update boards set is_public = false where name = 'Public Roadmap';  -- as postgres: the guard ignores a null auth.uid()
 select is(public.demo_public_board_id(), null::uuid, 'null when no demo board is public');
 ```
   The GoTrue path (`supabase_auth_admin`) can't be tested here: `postgres` can't `set role supabase_auth_admin` (checked locally). Task 2 covers it end to end.
-  In `050-public-boards.test.sql`, scope every global count to the test board so the seeded public board doesn't break them. Lines 16–19 and 31: add `where id = current_setting('t.board')::uuid` for `boards`, and `where board_id = current_setting('t.board')::uuid` (or a card-id filter for comments) for the others. Line 34: add `where card_id = current_setting('t.card')::uuid`.
+  The seeded public board adds anon-visible rows, so scope every anon count to the test fixture:
+  - `050-public-boards.test.sql`, lines 16–19 and 31: add `where id = current_setting('t.board')::uuid` for `boards`, and `where board_id = current_setting('t.board')::uuid` (or a card-id filter for comments) for the others. Line 34: add `where card_id = current_setting('t.card')::uuid`.
+  - `030-boards-cards.test.sql:99` (`count(*) from cards where title <> ''`): add `and board_id = <that test's board id>`, using the same `t.*` setting pattern or `tests.id_of`.
+  - Then run `grep -n "count(\*)" supabase/tests/database/*.sql`, and scope any other count that runs after `authenticate_as_anon()` and isn't already filtered by a test-only id or name.
 
 - [ ] **Step 2: Run and see it fail**
   Run: `supabase test db`. Expected: 120 fails (no trigger, no function), and 050 still passes.
@@ -126,15 +149,15 @@ select is(public.demo_public_board_id(), null::uuid, 'null when no demo board is
 - [ ] **Step 4: Verify**
   Run: `supabase db reset && supabase test db && cd web && npm run gen:types && npm run typecheck`. Expected: all pass, and `database.types.ts` gains `demo_public_board_id`.
 
-- [ ] **Step 5: Commit** `feat(db): lock demo credentials, public demo board, demo_public_board_id`.
+- [ ] **Step 5: Commit** `feat(db): lock demo credentials and demo board visibility, public demo board`.
 
 ---
 
 ### Task 2: Edge Function `demo-login`
 
 **Files:**
-- Create: `supabase/functions/demo-login/index.ts`, `supabase/functions/demo-login/deno.json` (same imports as `accept-invite`), `web/tests/integration/demo-login.test.ts`
-- Modify: `supabase/config.jsonc`, `web/tests/integration/helpers.ts`
+- Create: `supabase/functions/demo-login/index.ts`, `supabase/functions/demo-login/deno.json` (same imports as `accept-invite`), `web/tests/integration/demo-login.test.ts`, `scripts/functions-env.sh` (mode 100755)
+- Modify: `supabase/config.jsonc`, `web/tests/integration/helpers.ts`, `.github/workflows/web.yml` (run `./scripts/functions-env.sh` before `supabase start`), `README.md` (local-dev steps)
 
 **Interfaces:**
 - Produces HTTP: `POST {SUPABASE_URL}/functions/v1/demo-login`, body `{ "user": "alice" | "bob" | "victor" | "eve" }`, header `apikey: <anon>` (`verify_jwt: false`: landing visitors have no session).
@@ -143,17 +166,22 @@ select is(public.demo_public_board_id(), null::uuid, 'null when no demo board is
   - `405 { error: 'method_not_allowed' }`, and `OPTIONS` → `204` with the same CORS headers as `accept-invite`
   - `502 { error: 'demo_login_failed' }`: sign-in failed (accounts not provisioned, wrong secret). Logs `console.error` without the password.
 - The function uses `createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } }).auth.signInWithPassword({ email: \`${user}@demo.local\`, password: DEMO_PASSWORD })`. No service role.
-- Config: `functions["demo-login"] = { enabled: true, verify_jwt: false, import_map: "./functions/demo-login/deno.json", entrypoint: "./functions/demo-login/index.ts" }`. Set `edge_runtime.secrets` to `{ "DEMO_PASSWORD": "local-dev-password" }`, with a comment: "local stack only; hosted value via `supabase secrets set DEMO_PASSWORD=...` (Plan 5)". If the CLI doesn't pass `edge_runtime.secrets` into `Deno.env` for functions served by `supabase start`, use `supabase/functions/.env` instead. In that case `scripts/local-env.sh` writes it and CI runs `supabase stop && supabase start` after the script, or the script runs before `supabase start`. Record which one was used in the commit message.
+- Config: `functions["demo-login"] = { enabled: true, verify_jwt: false, import_map: "./functions/demo-login/deno.json", entrypoint: "./functions/demo-login/index.ts" }`.
+- Config: `edge_runtime.secrets = { "DEMO_PASSWORD": "env(DEMO_PASSWORD)" }`, **never a literal**. CLI 3.6's `supabase secrets set` also pushes `[edge_runtime.secrets]` to the hosted project, so a literal would ship `local-dev-password` (verified in the CLI help text).
+- Local value: `supabase/functions/.env` (gitignored by `.env*`) holds `DEMO_PASSWORD=local-dev-password`. A new `scripts/functions-env.sh` writes it. It runs **before** `supabase start`, in the README local-dev steps and in `web.yml`. `local-env.sh` is unchanged, because it needs a running stack.
+- Verified: the CLI merges `edge_runtime.secrets` and `functions/.env` into the edge container env on start.
+- The function validates `user` with a `Set` allow-list (`new Set(['alice','bob','victor','eve']).has(user)`), never an object lookup. `constructor`/`__proto__` must give 400.
+- A missing `DEMO_PASSWORD` env gives `502 { error: 'demo_login_failed' }` and a `console.error('missing env DEMO_PASSWORD')`.
 - Produces (test helper): `invokeDemoLogin(user: unknown): Promise<{ status: number; body: unknown }>` in `helpers.ts`, shaped like `invokeAccept` (anon key only).
 
 - [ ] **Step 1: Write the failing integration test** `demo-login.test.ts`:
   - warm-up in `beforeAll`: `invokeDemoLogin('nobody')` → 400.
   - `logs in as each demo user`: for each of `alice, bob, victor, eve`, status 200. Then `createClient(url, anonKey).auth.setSession(body)` succeeds, and `getUser()` returns email `${key}@demo.local` with `app_metadata.kind === 'demo'`.
-  - `rejects ghosts and unknown users`: `'dan'`, `'olena'`, `'mallory'`, `''`, `42`, `'alice@demo.local'` → `{ status: 400, body: { error: 'bad_request' } }`.
+  - `rejects ghosts and unknown users`: `'dan'`, `'olena'`, `'mallory'`, `''`, `42`, `'alice@demo.local'`, `'constructor'` → `{ status: 400, body: { error: 'bad_request' } }`.
   - `rejects non-POST`: GET → 405.
   - `demo credentials cannot be changed by the demo user` (Review Focus 1): with Alice's session, `updateUser({ password: 'hijacked-123' })` returns an error. `updateUser({ email: 'mallory@test.local' })` returns an error. Then `invokeDemoLogin('alice')` is still 200, and `admin.auth.admin.getUserById(aliceId)` shows the email still `alice@demo.local` and `new_email` empty.
   - `regular users can still change their password`: `createUser('Reg')` → `client.auth.updateUser({ password: 'new-password-1' })` → no error. This guards against the trigger catching everyone.
-- [ ] **Step 2: Run and see it fail**: `cd web && npm run test:integration -- demo-login` → 404 from the functions gateway.
+- [ ] **Step 2: Run and see it fail**: `cd web && npm run test:integration -- demo-login` → non-200 from the functions gateway.
 - [ ] **Step 3: Implement** the function and config, then restart the stack (`supabase stop && supabase start`) so the config and secret load.
 - [ ] **Step 4: Verify**: `npm run test:integration` (all integration tests). Expected: PASS.
 - [ ] **Step 5: Commit** `feat(functions): demo-login Edge Function`.
@@ -167,9 +195,14 @@ select is(public.demo_public_board_id(), null::uuid, 'null when no demo board is
 - Modify: `web/package.json` (`"gen:policies": "../scripts/gen-policies.sh"`), `web/src/lib/permissions.ts` (+ `'card.move'`), `web/src/lib/permissions.test.ts`, `.github/workflows/web.yml`
 
 **Interfaces:**
-- `scripts/gen-policies.sh`: `docker exec -i supabase_db_supabase-rls-playground psql -U postgres -At -c "<query>"`, pretty-printed with `node -e` (2-space JSON, trailing newline) into `web/src/lib/policies.generated.json`. The query (verified locally, 34 rows) selects from `pg_policy` joined to `pg_class`/`pg_namespace` for schema `public`, plus schema `storage` where the policy name starts with `card_attachments`. Fields: `name`, `schema`, `table`, `command` (`polcmd` r/a/w/d/* → `select|insert|update|delete|all`), `roles` (sorted role names), `using` and `check` (`pg_get_expr`, may be null), `comment` (`obj_description(oid, 'pg_policy')`). Sort by schema, table, command, name. The script fails loudly if the container isn't running.
+- `scripts/gen-policies.sh` (mode 100755; `cd` to the repo root like `local-env.sh`, because npm runs it from `web/`): `docker exec -i supabase_db_supabase-rls-playground psql -U postgres -At -c "<query>"`, pretty-printed with `node -e` (2-space JSON, trailing newline) into `web/src/lib/policies.generated.json`. The query (verified locally, 34 rows) selects from `pg_policy` joined to `pg_class`/`pg_namespace` for schema `public`, plus schema `storage` where the policy name starts with `card_attachments`. Fields: `name`, `schema`, `table`, `command` (`polcmd` r/a/w/d/* → `select|insert|update|delete|all`), `roles` (sorted role names), `using` and `check` (`pg_get_expr`, may be null), `comment` (`obj_description(oid, 'pg_policy')`). Sort by schema, table, command, name. The script fails loudly if the container isn't running.
 - CI (`web.yml` integration job, after "Generated types are up to date"): `./scripts/gen-policies.sh && git diff --exit-code web/src/lib/policies.generated.json`.
-- `permissions.ts`: add `'card.move'` to `Action`, with the same rule as `card.edit` (member+).
+- `permissions.ts`: export a runtime `ACTIONS` array (`as const`) and derive `type Action = (typeof ACTIONS)[number]`. Add three actions:
+  - `'card.move'`: same rule as `card.edit` (member+).
+  - `'invites.revoke'`: owner.
+  - `'members.remove'`: owner, or `ctx.isSelf === true`. Add `isSelf?: boolean` to `PermissionContext`; spec §8.2 lets anyone remove themselves.
+  
+  With these, the panel names the deciding policy for "Revoke" (`team_invites_delete`) and "Remove"/"Leave team" (`team_members_delete`), not the insert/update policy.
 - `policies.ts`:
 
 ```ts
@@ -179,7 +212,7 @@ export const POLICIES: PolicyInfo[]                     // the JSON, typed
 export const ACTION_TARGET: Record<Action, { schema: 'public' | 'storage'; table: string; command: PolicyCommand }>
 export function likelyPolicies(action: Action): PolicyInfo[] // POLICIES matching the target's schema, table, command (or 'all')
 ```
-  `ACTION_TARGET` values: team.rename→teams/update, team.delete→teams/delete, members.manage→team_members/update, invites.manage→team_invites/insert, board.create→boards/insert, board.rename→boards/update, board.delete→boards/delete, board.publish→boards/update, column.create→columns/insert, column.edit→columns/update, column.delete→columns/delete, card.create→cards/insert, card.edit and card.move→cards/update, card.delete→cards/delete, comment.create→card_comments/insert, comment.edit→card_comments/update, comment.delete→card_comments/delete, attachment.read→storage objects/select, attachment.upload→storage objects/insert, attachment.delete→storage objects/delete.
+  `ACTION_TARGET` values: team.rename→teams/update, team.delete→teams/delete, members.manage→team_members/update, members.remove→team_members/delete, invites.manage→team_invites/insert, invites.revoke→team_invites/delete, board.create→boards/insert, board.rename→boards/update, board.delete→boards/delete, board.publish→boards/update, column.create→columns/insert, column.edit→columns/update, column.delete→columns/delete, card.create→cards/insert, card.edit and card.move→cards/update, card.delete→cards/delete, comment.create→card_comments/insert, comment.edit→card_comments/update, comment.delete→card_comments/delete, attachment.read→storage objects/select, attachment.upload→storage objects/insert, attachment.delete→storage objects/delete.
 
 - [ ] **Step 1: Write failing tests**:
 
@@ -192,6 +225,9 @@ expect(likelyPolicies('board.delete')[0]!.comment).toBe('Only team owners can de
 for (const a of Object.keys(ACTION_TARGET) as Action[]) expect(likelyPolicies(a).length, a).toBeGreaterThan(0)
 // permissions.test.ts
 expect(can('member', 'card.move')).toBe(true); expect(can('viewer', 'card.move')).toBe(false)
+expect(can('owner', 'invites.revoke')).toBe(true); expect(can('member', 'invites.revoke')).toBe(false)
+expect(can('viewer', 'members.remove', { isSelf: true })).toBe(true); expect(can('member', 'members.remove')).toBe(false)
+expect(likelyPolicies('members.remove').map((p) => p.name)).toEqual(['team_members_delete'])
 ```
 - [ ] **Step 2: Run and see failure**: `npm run test:unit -- policies permissions`.
 - [ ] **Step 3: Implement** the script, generate the JSON (`npm run gen:policies`), then `policies.ts` and the `card.move` rule.
@@ -222,7 +258,8 @@ export function leaveDemoTab(): void          // removes DEMO_TAB_KEY and DEMO_H
 - `demo/users.ts`: `export const DEMO_USERS = [{ key: 'alice', name: 'Alice', label: 'owner' }, { key: 'bob', name: 'Bob', label: 'member' }, { key: 'victor', name: 'Victor', label: 'viewer' }, { key: 'eve', name: 'Eve', label: 'outsider' }] as const`, `export type DemoUserKey = (typeof DEMO_USERS)[number]['key']`.
 - `demo/session.ts`:
   - `startDemoSession(user: DemoUserKey): Promise<void>`: `fetch` `demo-login` with the anon key. On a non-200 response it throws `Error('Demo login is unavailable right now.')`. On success it writes `DEMO_TAB_KEY = crypto.randomUUID()` and `DEMO_HANDOFF_KEY = JSON.stringify(tokens)` to `sessionStorage`, then `window.location.assign('/teams')`.
-  - `consumeDemoHandoff(): Promise<void>`: if a handoff is present, `supabase.auth.setSession(tokens)`, then remove the handoff (also on failure, then `leaveDemoTab()`).
+  - `consumeDemoHandoff(): Promise<void>`: if a handoff is present, `supabase.auth.setSession(tokens)`, then remove the handoff. On failure, it calls `leaveDemoTab()` and `window.location.assign('/')`: the demo-keyed client must not stay in memory.
+  - Before writing the new tab id, `startDemoSession` removes every `sessionStorage` key starting with `sb-demo-`, so switching demo users in one tab doesn't leave the previous session behind.
   - `isDemoUser(user: User | null): boolean`: `user?.app_metadata?.kind === 'demo'`.
 - `supabase.ts`: spreads `authStorageOptions(typeof sessionStorage === 'undefined' ? null : sessionStorage)` into `auth`.
 - `main.tsx`: `await consumeDemoHandoff()` before `createRoot(...).render`.
@@ -247,10 +284,10 @@ export function leaveDemoTab(): void          // removes DEMO_TAB_KEY and DEMO_H
 
 **Files:**
 - Create: `web/src/demo/explain.ts`, `web/src/demo/explain.test.ts`, `web/src/demo/attempts.ts`, `web/src/demo/capabilities.ts`, `web/src/demo/capabilities.test.ts`, `web/src/demo/prefs.ts`, `web/src/demo/useCurrentTeamId.ts`, `web/src/demo/RlsPanel.tsx`
-- Modify: `web/src/lib/rls.ts`, `web/src/lib/rls.test.ts`, `web/src/auth/AppLayout.tsx`, `web/src/auth/ProfileMenu.tsx`
+- Modify: `web/src/lib/rls.ts`, `web/src/lib/rls.test.ts`, `web/src/cards/attachmentsApi.ts`, `web/src/auth/AppLayout.tsx`, `web/src/auth/ProfileMenu.tsx`
 
 **Interfaces:**
-- `rls.ts`: guard detection moves **before** the `42501` check and matches by prefix only, with `GUARD_PREFIXES = ['demo_guard:', 'last_owner:', 'board_visibility:']`. So `{ code: '42501', message: 'board_visibility: ...' }` → `RlsError('guard', '42501', ...)`. Add `fromStorageError(e: { message: string }): Error`: messages matching `/row-level security/i` → `RlsError('rejected', '42501', e.message)`, otherwise `new Error(e.message)`.
+- `rls.ts`: guard detection moves **before** the `42501` check and matches by prefix only, with `GUARD_PREFIXES = ['demo_guard:', 'last_owner:', 'board_visibility:']`. **Replace** the existing test `maps a board_visibility 42501 to rejected` (`rls.test.ts:14`) with the guard expectation below. So `{ code: '42501', message: 'board_visibility: ...' }` → `RlsError('guard', '42501', ...)`. Add `fromStorageError(e: { message: string }): Error`: messages matching `/row-level security/i` → `RlsError('rejected', '42501', e.message)`, otherwise `new Error(e.message)`.
 - `explain.ts`:
 
 ```ts
@@ -271,9 +308,9 @@ export function explainAttempt(action: Action, error: unknown | null, now?: numb
   - `GUARDS.last_owner` = { title `Last-owner rule (not RLS)`, description `A trigger keeps at least one owner in every team.` }
   - `GUARDS.board_visibility` = { title `Board visibility rule (not RLS)`, description `A trigger lets only team owners make a board public or private. Members can still rename boards.` }
 - `attempts.ts`: `recordAttempt(a: Attempt): void`, `useLastAttempt(): Attempt | null` (`useSyncExternalStore`), `clearAttempts(): void`. In-memory, one slot.
-- `capabilities.ts`: `ACTION_LABELS: Record<Action, string>` (pinned labels used by tests: `card.edit` → `Edit cards`, `card.delete` → `Delete cards`, `invites.manage` → `Create invites`, `comment.create` → `Comment`, `board.publish` → `Make boards public`). `capabilityRows(role: Role | null): { action: Action; label: string; allowed: 'yes' | 'own' | 'no' }[]`, one row per `Action` except `attachment.read`, in `Action` declaration order. Rule: `'yes'` if `can(role, a)`; else `'own'` if `can(role, a, { isAuthor: true, isCreator: true, isUploader: true })`; else `'no'`.
+- `capabilities.ts`: `ACTION_LABELS: Record<Action, string>` (pinned labels used by tests: `card.edit` → `Edit cards`, `card.delete` → `Delete cards`, `invites.manage` → `Create invites`, `comment.create` → `Comment`, `board.publish` → `Make boards public`). `capabilityRows(role: Role | null): { action: Action; label: string; allowed: 'yes' | 'own' | 'no' }[]`, one row per entry of `ACTIONS` (Task 3) except `attachment.read`, in that order. Rule: `'yes'` if `can(role, a)`; else `'own'` if `can(role, a, { isAuthor: true, isCreator: true, isUploader: true })`; else `'no'`.
 - `prefs.ts`: `useForbiddenMode(): [boolean, (on: boolean) => void]` (sessionStorage key `try-forbidden`, so it's per tab), `usePanelPinned(): [boolean, (on: boolean) => void]` (localStorage key `rls-panel`), `useShowAction(): (role: Role | null, action: Action, ctx?: PermissionContext) => boolean` = `forbidden || can(role, action, ctx)`. All three are backed by one small external store, so every subscriber updates together.
-- `useCurrentTeamId(): string | null`: from `/teams/:teamId` or `/teams/:teamId/settings` directly, from `/boards/:boardId` via `useBoard(boardId).data?.team_id`, otherwise null.
+- `useCurrentTeamId(): string | null`. It runs in `AppLayout`, a parent route, so it uses `matchPath` on `useLocation().pathname`, not `useParams`. The team id comes from `/teams/:teamId` or `/teams/:teamId/settings` directly, from `/boards/:boardId` via `useBoard(boardId).data?.team_id`, otherwise null.
 - `RlsPanel` is an `<aside aria-label="RLS demo panel">`, rendered by `AppLayout` when `isDemoUser(user) || pinned`. Contents:
   1. `Signed in as {display_name}`.
   2. `Role in this team: {role}` / `Role in this team: not a member` / `Open a team or board to see your role.`
@@ -317,36 +354,41 @@ expect(capabilityRows('member').some((x) => x.action === 'attachment.read')).toB
 ### Task 6: "Try forbidden actions": mutation metadata, denial logging, un-hidden buttons
 
 **Files:**
-- Create: `web/src/demo/mutationCache.ts`, `web/src/demo/mutationCache.test.ts`, `web/e2e/forbidden.spec.ts`
-- Modify: `web/src/App.tsx` (`new QueryClient({ mutationCache: createMutationCache(), ... })`), `web/src/lib/activity.ts`, `web/src/lib/activity.test.ts`, and every component that calls `can(` (`boards/BoardPage.tsx`, `boards/ColumnView.tsx`, `boards/CardTile.tsx`, `cards/CardDialog.tsx`, `cards/Comments.tsx`, `cards/Attachments.tsx`, `teams/TeamPage.tsx`, `teams/TeamSettingsPage.tsx`, `teams/TeamsPage.tsx`) plus the mutation hooks in `boards/api.ts` and `teams/api.ts`
+- Create: `web/src/demo/attemptResult.ts` (pure: never imports `lib/supabase.ts`, which throws without env in CI's `checks` job), `web/src/demo/attemptResult.test.ts`, `web/src/demo/mutationCache.ts` (real deps + module augmentation), `web/e2e/forbidden.spec.ts`
+- Modify: `web/src/App.tsx` (`new QueryClient({ mutationCache: createMutationCache(), ... })`), `web/src/lib/activity.ts`, `web/src/lib/activity.test.ts`, every component that calls `can(` (`boards/BoardPage.tsx`, `boards/ColumnView.tsx` (also computes the drag `disabled` flag), `cards/CardDialog.tsx`, `cards/Comments.tsx`, `cards/Attachments.tsx`, `teams/TeamPage.tsx`, `teams/TeamSettingsPage.tsx`), and the mutation hooks in `boards/api.ts` and `teams/api.ts`
 
 **Interfaces:**
-- `mutationCache.ts`:
+- `attemptResult.ts` (pure) and `mutationCache.ts` (wiring):
 
 ```ts
-declare module '@tanstack/react-query' {
-  interface Register { mutationMeta: { action?: Action; boardId?: string; details?: Record<string, unknown> } }
-}
+// attemptResult.ts
+export type AttemptMeta = { action?: Action; boardId?: string; details?: Record<string, unknown> }
 export function handleMutationResult(
-  meta: Register['mutationMeta'] | undefined, error: unknown | null,
+  meta: AttemptMeta | undefined, error: unknown | null,
   deps: { record: (a: Attempt) => void; logDenied: (boardId: string, action: Action, details: Record<string, unknown>) => Promise<void> },
 ): void
-export function createMutationCache(): MutationCache  // onSuccess → handleMutationResult(meta, null, real deps); onError → (meta, error, real deps)
+// mutationCache.ts
+declare module '@tanstack/react-query' { interface Register { mutationMeta: AttemptMeta } }
+export function createMutationCache(): MutationCache  // onSuccess → handleMutationResult(mutation.meta, null, real deps); onError → (mutation.meta, error, real deps)
 ```
   `handleMutationResult` does nothing when `meta?.action` is missing. Otherwise it records `explainAttempt(action, error)`. It calls `logDenied` only when the outcome is `rejected` or `filtered` **and** `boardId` is set (`log_denied_attempt` needs a board, and guards aren't RLS denials). The real `logDenied` calls `rpc('log_denied_attempt', { p_board_id, p_action: action, p_details: details ?? {} })`, swallows its error with `console.warn` (a non-member's attempt can't be logged, which is expected), then invalidates `['activity', boardId]`.
-- Every mutation sets `meta.action` to the matching `Action`. Card, column, comment, board and attachment mutations also set `boardId`. Card mutations add `details: { title }`. The move mutation uses `'card.move'`.
-- Every `can(role, …)` used to show or hide a control becomes `showAction(role, …)` from `useShowAction()`. `CardTile`'s drag `disabled` uses `'card.move'`. `TeamPage` shows the `Settings` link when `showAction(role, 'members.manage')`.
+- Every mutation that maps to an `Action` sets `meta.action`. Profile rename and `createTeam` have no `Action` and stay without meta. Card, column, comment, board and attachment mutations also set `boardId`. Card mutations add `details: { title }` where the title is known when `useMutation` is created. `meta` is fixed per `useMutation` in v5, so the shared `move` mutation has no title. The move mutation uses `'card.move'`. In `TeamSettingsPage`:
+  - Revoke uses `'invites.revoke'`.
+  - Remove member uses `'members.remove'`.
+  - Leave team uses `'members.remove'` with `{ isSelf: true }`.
+  - Role change uses `'members.manage'`.
+- Every `can(role, …)` used to show or hide a control becomes `showAction(role, …)` from `useShowAction()`. The drag `disabled` flag (computed in `ColumnView`) uses `'card.move'`. `TeamPage`'s `Settings` link stays unconditional, because it's the only way to "Leave team".
 - `activity.ts`: denied entries use `DENIED_PHRASES: Record<string, string>`, so the text is `${actor} tried to ${phrase} — denied by RLS`. The phrases: `card.create` create a card · `card.edit` edit a card · `card.move` move a card · `card.delete` delete a card · `column.create` add a column · `column.edit` rename a column · `column.delete` delete a column · `comment.create` comment · `comment.edit` edit a comment · `comment.delete` delete a comment · `board.rename` rename the board · `board.delete` delete the board · `board.publish` change board visibility · `attachment.upload` upload an attachment · `attachment.delete` delete an attachment. Unknown actions keep the Plan 2 fallback (`tried to cards.move`), so its existing test still holds.
 
 - [ ] **Step 1: Write failing tests**
-  - `mutationCache.test.ts`, with fakes for `record`/`logDenied`: (a) no meta → neither is called; (b) `{ action: 'card.edit', boardId: 'b1', details: { title: 'T' } }` with a filtered `RlsError` → `record` gets outcome `filtered` and `logDenied` gets `('b1', 'card.edit', { title: 'T' })`; (c) same meta with a `demo_guard` guard error → recorded, not logged; (d) success → recorded as `allowed`, not logged; (e) `rejected` without `boardId` → recorded, not logged.
+  - `attemptResult.test.ts`, with fakes for `record`/`logDenied`: (a) no meta → neither is called; (b) `{ action: 'card.edit', boardId: 'b1', details: { title: 'T' } }` with a filtered `RlsError` → `record` gets outcome `filtered` and `logDenied` gets `('b1', 'card.edit', { title: 'T' })`; (c) same meta with a `demo_guard` guard error → recorded, not logged; (d) success → recorded as `allowed`, not logged; (e) `rejected` without `boardId` → recorded, not logged.
   - `activity.test.ts`: `describeActivity({ action: 'card.move', details: {}, succeeded: false }, 'Olena', col)` → `Olena tried to move a card — denied by RLS`, and `card.edit` → `Victor tried to edit a card — denied by RLS`.
   - `forbidden.spec.ts` (each test uses a unique suffix `s`):
     1. *Filtered* (Review Focus 3): page A logs in as Bob (demo), opens Acme → `Product Launch`, and adds card `Forbidden ${s}` in `To do`. Page B (a second context) logs in as Victor and opens the same board: there's no `Add card` button. Victor checks `Try forbidden actions` → `Add card` appears. He opens card `Forbidden ${s}`, changes the title to `Hacked ${s}` and saves. The panel's `Last attempt` shows `Edit cards` and `Filtered out by RLS`, plus `cards_update`. After `reload()` the card is still titled `Forbidden ${s}`. Page A's `Activity` aside shows `Victor tried to edit a card — denied by RLS` without a reload.
     2. *Guard first* (Review Focus 4): Bob (demo) checks the toggle, opens Acme `Settings`, picks role `member` and clicks `Create invite`. The panel shows `Demo guard (not RLS)`, `On a regular team, RLS would decide with:` and `team_invites_insert`.
     3. *Rejected*: a regular owner signs up and creates a team and board. A second regular user joins as viewer (`inviteAndJoin`), pins the panel (`Show RLS panel`), turns on the toggle and clicks `Add card` → title `Nope` → `Add`. The panel shows `Rejected by RLS (error 42501)` and `cards_insert`, and the column has no `Nope`.
     4. *Allowed*: as Bob (demo) with the toggle off, adding a card shows `Allowed by RLS` in the panel.
-- [ ] **Step 2: Run and see failure**: `npm run test:unit -- mutationCache activity` and `npm run test:e2e -- forbidden`.
+- [ ] **Step 2: Run and see failure**: `npm run test:unit -- attemptResult activity` and `npm run test:e2e -- forbidden`.
 - [ ] **Step 3: Implement**.
 - [ ] **Step 4: Verify** the whole suite: `supabase test db && cd web && npm run lint && npm run typecheck && npm run test:unit && npm run test:integration && npm run test:e2e`. Expected: all pass. Plan 2's E2E specs (viewer sees no `Add card`, etc.) must still pass with the toggle off by default.
 - [ ] **Step 5: Commit** `feat(web): try forbidden actions with denial logging and explained outcomes`.
@@ -395,3 +437,6 @@ export function createMutationCache(): MutationCache  // onSuccess → handleMut
 | `DEMO_PASSWORD` secret on the hosted project; keep MFA enrollment off; GoTrue sign-in rate limit vs. `demo-login` calling from one Edge IP | Plan 5 (manual setup + README) |
 | A visitor's global sign-out (`signOut({ scope: 'global' })`) ends other visitors' demo sessions for that user | Accepted: their tab returns to the landing page (Task 4 `SIGNED_OUT` path); README note in Plan 5 |
 | Demo profile display-name edits not reset | Plan 4 (unchanged) |
+| GoTrue may rehash a bcrypt password on sign-in (cost 4 or > 10), and the credential lock would block that update (plan review S6) | Plan 4: restore demo/ghost passwords with `extensions.gen_salt('bf', 10)`, never cost 4 or > 10. Plan 5: smoke-test `demo-login` on the hosted project after the first deploy |
+| `supabase secrets set` also pushes `[edge_runtime.secrets]` from config (plan review S1) | Task 2 uses `env(DEMO_PASSWORD)`, never a literal; Plan 5 sets the hosted secret explicitly |
+| Optional hosted hardening: `auth.email.require_current_password` | Plan 5 (manual setup), if the hosted dashboard offers it |
