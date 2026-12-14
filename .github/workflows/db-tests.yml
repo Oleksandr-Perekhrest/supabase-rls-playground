@@ -2,7 +2,12 @@ name: DB tests
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: db-tests-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -26,8 +26,7 @@ select throws_ok(
   format($$ insert into activity_log (team_id, action, succeeded) values (%L, 'x', true) $$, tests.id_of('teams', 'Acme')),
   '42501', null, 'cannot insert into activity_log');
 select tests.authenticate_as('bob');
-with u as (update activity_log set action = 'forged' returning 1)
-select is((select count(*) from u), 0::bigint, 'cannot update activity_log');
+select throws_ok($$ update activity_log set action = 'forged' $$, '42501', null, 'cannot update activity_log');
 
 -- denied attempts
 select tests.authenticate_as('victor');
