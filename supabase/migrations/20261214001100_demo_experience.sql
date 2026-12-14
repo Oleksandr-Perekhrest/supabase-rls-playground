@@ -39,8 +39,9 @@ set search_path = ''
 as $$
 begin
   if (select auth.uid()) is not null
-     and new.is_public is distinct from old.is_public
-     and exists (select 1 from public.teams t where t.id = old.team_id and t.is_demo)
+     and ((tg_op = 'INSERT' and new.is_public)
+          or (tg_op = 'UPDATE' and new.is_public is distinct from old.is_public))
+     and exists (select 1 from public.teams t where t.id = new.team_id and t.is_demo)
   then
     raise exception 'demo_guard: board visibility is locked in the shared demo' using errcode = 'P0001';
   end if;
@@ -49,7 +50,7 @@ end;
 $$;
 
 create trigger boards_lock_demo_visibility
-  before update of is_public on public.boards
+  before insert or update of is_public on public.boards
   for each row execute function private.demo_guard_board_visibility();
 
 -- Seed v2: adds the Public Roadmap board. Body of the 0700 version otherwise unchanged.
@@ -122,7 +123,6 @@ begin
     (v_card2, v_bob, 'First draft is ready for review.');
 
   -- Public Roadmap: a public board on Acme, readable by logged-out visitors.
-  select id into v_team from public.teams where name = 'Acme Demo Team' and is_demo;
   insert into public.boards (team_id, name, is_public) values (v_team, 'Public Roadmap', true) returning id into v_board;
   insert into public.columns (board_id, name, position) values (v_board, 'Planned', 1) returning id into v_planned;
   insert into public.columns (board_id, name, position) values (v_board, 'Building', 2) returning id into v_building;

@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(17);
 
 select has_trigger('auth', 'users', 'lock_demo_credentials'::name, 'demo credential lock exists');
 select has_trigger('public', 'boards', 'boards_lock_demo_visibility'::name, 'demo visibility lock exists');
@@ -26,6 +26,10 @@ set local role authenticated;
 select throws_ok($$ update boards set is_public = false where name = 'Public Roadmap' $$, 'P0001',
   'demo_guard: board visibility is locked in the shared demo', 'demo owner cannot unpublish the demo board');
 select lives_ok($$ update boards set name = name where name = 'Public Roadmap' $$, 'demo owner can still rename');
+select throws_ok($$ insert into boards (team_id, name, is_public) select id, 'Sneaky', true from teams where name = 'Acme Demo Team' $$, 'P0001',
+  'demo_guard: board visibility is locked in the shared demo', 'demo owner cannot insert a public board');
+select lives_ok($$ insert into boards (team_id, name, is_public) select id, 'Quiet', false from teams where name = 'Acme Demo Team' $$,
+  'demo owner can insert a private board');
 reset role;
 select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from profiles where demo_key = 'bob'), 'role', 'authenticated')::text, true);
 set local role authenticated;
