@@ -50,14 +50,18 @@ describe('demo-login', () => {
     const aliceId = sess.user!.id
 
     const pw = await client.auth.updateUser({ password: 'hijacked-123' })
-    expect(pw.error).not.toBeNull()
+    // The trigger's P0001 surfaces from GoTrue as a 500 (logs: `demo_guard: demo account
+    // credentials are locked`). Regular users get no error for the same calls (control below).
+    expect(pw.error?.status).toBe(500)
+    expect(pw.error?.message).toMatch(/password storage/i)
     const em = await client.auth.updateUser({ email: 'mallory@test.local' })
-    expect(em.error).not.toBeNull()
+    expect(em.error?.status).toBe(500)
+    expect(em.error?.message).toMatch(/email change/i)
 
     const { data: stored, error } = await admin.auth.admin.getUserById(aliceId)
     expect(error).toBeNull()
     expect(stored.user?.email).toBe('alice@demo.local')
-    expect(stored.user?.new_email ?? null).toBeNull()
+    expect(stored.user?.new_email || null).toBeNull()
 
     // The next visitor can still log in as Alice with the real password.
     expect((await invokeDemoLogin('alice')).status).toBe(200)
@@ -67,5 +71,8 @@ describe('demo-login', () => {
     const reg = await createUser('Reg')
     const { error } = await reg.client.auth.updateUser({ password: 'new-password-1' })
     expect(error).toBeNull()
+    // Control: the same email-change call that errors for Alice succeeds for a regular user.
+    const email = await reg.client.auth.updateUser({ email: `changed-${crypto.randomUUID()}@test.local` })
+    expect(email.error).toBeNull()
   })
 })
