@@ -1,0 +1,86 @@
+import { useState, type ChangeEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { ErrorBanner } from '../components/ErrorBanner'
+import { validateAttachment } from '../lib/attachments'
+import { can } from '../lib/permissions'
+import type { Role } from '../lib/types'
+import { deleteAttachment, uploadAttachment, useAttachments } from './attachmentsApi'
+
+type Props = { cardId: string; teamId: string; role: Role | null }
+
+export function Attachments({ cardId, teamId, role }: Props) {
+  const qc = useQueryClient()
+  const list = useAttachments(teamId, cardId)
+  const [validationError, setValidationError] = useState<string | null>(null)
+  const refresh = () => qc.invalidateQueries({ queryKey: ['attachments', cardId] })
+
+  const upload = useMutation({
+    mutationFn: (file: File) => uploadAttachment(teamId, cardId, file),
+    onSuccess: refresh,
+  })
+  const remove = useMutation({
+    mutationFn: (name: string) => deleteAttachment(teamId, cardId, name),
+    onSuccess: refresh,
+  })
+
+  function onPick(e: ChangeEvent<HTMLInputElement>) {
+    const input = e.target
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    upload.reset()
+    const problem = validateAttachment(file)
+    setValidationError(problem)
+    if (problem === null) upload.mutate(file)
+  }
+
+  // Storage list() returns no owner (verified against Storage in the local stack), so Delete is shown
+  // to owners only; RLS still lets uploaders delete their own files.
+  const canDelete = can(role, 'attachment.delete')
+
+  return (
+    <section role="region" aria-label="Attachments" className="space-y-2">
+      <h3 className="text-sm font-semibold">
+        Attachments
+      </h3>
+      {list.data?.length === 0 && <p className="text-sm text-gray-500">No attachments yet.</p>}
+      <ul className="space-y-1">
+        {list.data?.map((a) => (
+          <li key={a.name} className="flex items-center gap-2 text-sm">
+            <a
+              href={a.signedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-700 underline"
+            >
+              {a.displayName}
+            </a>
+            {canDelete && (
+              <button
+                type="button"
+                disabled={remove.isPending}
+                className="rounded border px-2 py-0.5 text-xs"
+                onClick={() => remove.mutate(a.name)}
+              >
+                Delete
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {can(role, 'attachment.upload') && (
+        <label className="block text-sm">
+          Attach file
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain"
+            disabled={upload.isPending}
+            onChange={onPick}
+            className="mt-1 block text-sm"
+          />
+        </label>
+      )}
+      <ErrorBanner error={validationError ?? list.error ?? upload.error ?? remove.error} />
+    </section>
+  )
+}

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import { describeActivity } from './activity'
+
+const names: Record<string, string> = { c1: 'To do', c2: 'Done' }
+const col = (id: string) => names[id]
+
+describe('describeActivity', () => {
+  it('describes card events', () => {
+    expect(describeActivity({ action: 'cards.insert', details: { title: 'Ship it' }, succeeded: true }, 'Alice', col)).toBe(
+      'Alice created card "Ship it"',
+    )
+    expect(
+      describeActivity(
+        { action: 'cards.move', details: { title: 'Ship it', from_column: 'c1', to_column: 'c2' }, succeeded: true },
+        'Bob',
+        col,
+      ),
+    ).toBe('Bob moved "Ship it" from To do to Done')
+    expect(describeActivity({ action: 'cards.update', details: { title: 'Ship it' }, succeeded: true }, 'Bob', col)).toBe(
+      'Bob edited card "Ship it"',
+    )
+    expect(describeActivity({ action: 'cards.delete', details: { title: 'Ship it' }, succeeded: true }, 'Bob', col)).toBe(
+      'Bob deleted card "Ship it"',
+    )
+  })
+
+  it('describes column, comment and membership events', () => {
+    expect(describeActivity({ action: 'columns.insert', details: { name: 'QA' }, succeeded: true }, 'Bob', col)).toBe(
+      'Bob added column "QA"',
+    )
+    expect(describeActivity({ action: 'card_comments.insert', details: { body: 'Nice' }, succeeded: true }, 'Bob', col)).toBe(
+      'Bob commented: "Nice"',
+    )
+    expect(describeActivity({ action: 'team_members.insert', details: { role: 'viewer' }, succeeded: true }, 'Olena', col)).toBe(
+      'Olena joined the team as viewer',
+    )
+  })
+
+  it('handles denied, unknown and orphaned entries', () => {
+    expect(describeActivity({ action: 'cards.move', details: {}, succeeded: false }, 'Olena', col)).toBe(
+      'Olena tried to cards.move — denied by RLS',
+    )
+    expect(describeActivity({ action: 'something.new', details: {}, succeeded: true }, 'Bob', col)).toBe('Bob: something.new')
+    expect(
+      describeActivity({ action: 'cards.move', details: { title: 'X', from_column: 'gone', to_column: 'c2' }, succeeded: true }, 'Bob', col),
+    ).toBe('Bob moved "X" from a deleted column to Done')
+  })
+})

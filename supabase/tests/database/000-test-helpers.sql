@@ -2,8 +2,8 @@ begin;
 create extension if not exists pgtap;
 
 create schema if not exists tests;
-grant usage on schema tests to anon, authenticated;
-alter default privileges in schema tests grant execute on functions to anon, authenticated;
+grant usage on schema tests to anon, authenticated, service_role;
+alter default privileges in schema tests grant execute on functions to anon, authenticated, service_role;
 
 create or replace function tests.create_user(p_key text, p_kind text default 'regular')
 returns uuid language plpgsql as $$
@@ -45,6 +45,13 @@ returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', jsonb_build_object('role', 'anon')::text, true);
   perform set_config('role', 'anon', true);
+end $$;
+
+create or replace function tests.authenticate_as_service_role()
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('role', 'service_role')::text, true);
+  perform set_config('role', 'service_role', true);
 end $$;
 
 create or replace function tests.clear_authentication()
@@ -94,7 +101,7 @@ begin
   return v_ids[1];
 end $$;
 
-grant execute on all functions in schema tests to anon, authenticated;
+grant execute on all functions in schema tests to anon, authenticated, service_role;
 
 select plan(1);
 select pass('test helpers installed');
