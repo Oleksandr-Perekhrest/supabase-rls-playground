@@ -44,3 +44,117 @@ $$;
 create trigger cards_set_updated_at
   before update on public.cards
   for each row execute function private.set_updated_at();
+
+-- Policy helpers. security definer so they can read team_members without recursing into its RLS.
+-- The private schema is not API-exposed; authenticated needs usage + execute so policies can call these.
+grant usage on schema private to authenticated;
+
+create function private.team_role(p_team_id uuid)
+returns public.team_role
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select tm.role
+  from public.team_members tm
+  where tm.team_id = p_team_id and tm.user_id = (select auth.uid());
+$$;
+
+create function private.is_team_member(p_team_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.team_members tm
+    where tm.team_id = p_team_id and tm.user_id = (select auth.uid())
+  );
+$$;
+
+-- Ranking: owner > member > viewer (enum order is owner, member, viewer, so smaller = more privileged).
+create function private.has_role_at_least(p_team_id uuid, p_min public.team_role)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(private.team_role(p_team_id) <= p_min, false);
+$$;
+
+create function private.shares_team_with(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.team_members mine
+    join public.team_members theirs on theirs.team_id = mine.team_id
+    where mine.user_id = (select auth.uid()) and theirs.user_id = p_user_id
+  );
+$$;
+
+revoke execute on function private.team_role(uuid) from public, anon;
+revoke execute on function private.is_team_member(uuid) from public, anon;
+revoke execute on function private.has_role_at_least(uuid, public.team_role) from public, anon;
+revoke execute on function private.shares_team_with(uuid) from public, anon;
+grant execute on function private.team_role(uuid) to authenticated;
+grant execute on function private.is_team_member(uuid) to authenticated;
+grant execute on function private.has_role_at_least(uuid, public.team_role) to authenticated;
+grant execute on function private.shares_team_with(uuid) to authenticated;
+
+-- Every new team gets its creator as owner.
+create function private.add_creator_as_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.team_members (team_id, user_id, role)
+  values (new.id, new.created_by, 'owner');
+  return new;
+end;
+$$;
+
+create trigger teams_add_creator_as_owner
+  after insert on public.teams
+  for each row execute function private.add_creator_as_owner();
+
+-- Last-owner guard: not RLS, a separate rule. Applies to end-user requests only.
+-- The team-still-exists check lets cascade deletes from teams pass.
+create function private.guard_last_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    return coalesce(new, old);
+  end if;
+
+  if old.role = 'owner'
+     and (tg_op = 'DELETE' or new.role <> 'owner' or new.team_id <> old.team_id or new.user_id <> old.user_id)
+     and exists (select 1 from public.teams t where t.id = old.team_id)
+     and not exists (
+       select 1 from public.team_members tm
+       where tm.team_id = old.team_id and tm.role = 'owner' and tm.user_id <> old.user_id
+     )
+  then
+    raise exception 'last_owner: a team must keep at least one owner' using errcode = 'P0001';
+  end if;
+
+  return coalesce(new, old);
+end;
+$$;
+
+create trigger team_members_guard_last_owner
+  before update or delete on public.team_members
+  for each row execute function private.guard_last_owner();
