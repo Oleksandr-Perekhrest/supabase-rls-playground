@@ -40,9 +40,9 @@ export function Attachments({ cardId, teamId, role }: Props) {
     if (problem === null) upload.mutate(file)
   }
 
-  // list() does not return who uploaded an object, so uploader-only deletes can't be shown in the UI;
-  // Delete is offered to owners only. RLS still lets uploaders delete their own objects directly.
-  const canDelete = can(role, 'attachment.delete', { isUploader: false })
+  // Storage list() returns no owner (verified against Storage in the local stack), so Delete is shown
+  // to owners only; RLS still lets uploaders delete their own files.
+  const canDelete = can(role, 'attachment.delete')
 
   return (
     <section role="region" aria-label="Attachments" className="space-y-2">

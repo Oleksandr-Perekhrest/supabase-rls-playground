@@ -9,10 +9,11 @@ export type AttachmentItem = {
   name: string
   displayName: string
   size: number
-  // Storage's list() does not expose the object owner in this version, so it is unknown here.
-  uploaderId: string | null
 }
 
+// Storage list() returns no owner field (verified against Storage in the local stack: keys are
+// name, id, updated_at, created_at, last_accessed_at, metadata, version, archived_at,
+// is_delete_marker, is_versioned), so the uploader is unknown to the client.
 export function useAttachments(teamId: string, cardId: string) {
   return useQuery({
     queryKey: ['attachments', cardId],
@@ -23,7 +24,6 @@ export function useAttachments(teamId: string, cardId: string) {
         name: o.name,
         displayName: attachmentDisplayName(o.name),
         size: (o.metadata as { size?: number } | null)?.size ?? 0,
-        uploaderId: (o as { owner_id?: string }).owner_id ?? null,
       }))
     },
   })
