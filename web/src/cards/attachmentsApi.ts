@@ -9,7 +9,12 @@ export type AttachmentItem = {
   name: string
   displayName: string
   size: number
+  signedUrl: string
 }
+
+// Signed URLs live 10 minutes; the query goes stale after 5 so a rendered link is never close to expiry.
+const URL_TTL_SECONDS = 600
+const URL_STALE_MS = 5 * 60_000
 
 // Storage list() returns no owner field (verified against Storage in the local stack: keys are
 // name, id, updated_at, created_at, last_accessed_at, metadata, version, archived_at,
@@ -17,14 +22,27 @@ export type AttachmentItem = {
 export function useAttachments(teamId: string, cardId: string) {
   return useQuery({
     queryKey: ['attachments', cardId],
+    staleTime: URL_STALE_MS,
     queryFn: async (): Promise<AttachmentItem[]> => {
       const { data, error } = await supabase.storage.from(BUCKET).list(`${teamId}/${cardId}`)
       if (error) throw error
-      return data.map((o) => ({
-        name: o.name,
-        displayName: attachmentDisplayName(o.name),
-        size: (o.metadata as { size?: number } | null)?.size ?? 0,
-      }))
+      if (data.length === 0) return []
+      const prefix = `${teamId}/${cardId}`
+      const signed = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrls(data.map((o) => `${prefix}/${o.name}`), URL_TTL_SECONDS)
+      if (signed.error) throw signed.error
+      const urls = new Map(signed.data.map((s) => [s.path, s]))
+      return data.map((o) => {
+        const entry = urls.get(`${prefix}/${o.name}`)
+        if (!entry?.signedUrl) throw new Error(entry?.error ?? `No signed URL for ${o.name}`)
+        return {
+          name: o.name,
+          displayName: attachmentDisplayName(o.name),
+          size: (o.metadata as { size?: number } | null)?.size ?? 0,
+          signedUrl: entry.signedUrl,
+        }
+      })
     },
   })
 }
@@ -35,12 +53,6 @@ export async function uploadAttachment(teamId: string, cardId: string, file: Fil
     .from(BUCKET)
     .upload(attachmentPath(teamId, cardId, file.name, Date.now()), file, { upsert: false })
   if (error) throw error
-}
-
-export async function downloadUrl(teamId: string, cardId: string, name: string): Promise<string> {
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(`${teamId}/${cardId}/${name}`, 60)
-  if (error) throw error
-  return data.signedUrl
 }
 
 export async function deleteAttachment(teamId: string, cardId: string, name: string) {

@@ -25,7 +25,7 @@ async function setup(page: Page, owner: string): Promise<string> {
   return teamId
 }
 
-test('owner attaches, opens and deletes a file', async ({ page, context }) => {
+test('owner attaches, opens and deletes a file', async ({ page }) => {
   await setup(page, 'Attach Owner')
   await page.getByRole('button', { name: 'Task one' }).click()
   const dialog = page.getByRole('dialog', { name: 'Task one' })
@@ -34,11 +34,12 @@ test('owner attaches, opens and deletes a file', async ({ page, context }) => {
   const link = section.getByRole('link', { name: 'note.txt' })
   await expect(link).toBeVisible()
 
-  const popupPromise = context.waitForEvent('page')
-  await link.click()
-  const popup = await popupPromise
-  expect(popup.url()).toContain('token=')
-  await popup.close()
+  // A real link with a pre-signed URL, so opening works inside the click gesture (Safari blocks async popups).
+  await expect(link).toHaveAttribute('href', /token=/)
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', /noopener/)
+  const res = await page.request.get((await link.getAttribute('href'))!)
+  expect(res.ok()).toBe(true)
 
   await section.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(section.getByRole('link', { name: 'note.txt' })).toHaveCount(0)

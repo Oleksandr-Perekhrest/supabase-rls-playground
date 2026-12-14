@@ -4,7 +4,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { validateAttachment } from '../lib/attachments'
 import { can } from '../lib/permissions'
 import type { Role } from '../lib/types'
-import { deleteAttachment, downloadUrl, uploadAttachment, useAttachments } from './attachmentsApi'
+import { deleteAttachment, uploadAttachment, useAttachments } from './attachmentsApi'
 
 type Props = { cardId: string; teamId: string; role: Role | null }
 
@@ -21,12 +21,6 @@ export function Attachments({ cardId, teamId, role }: Props) {
   const remove = useMutation({
     mutationFn: (name: string) => deleteAttachment(teamId, cardId, name),
     onSuccess: refresh,
-  })
-  const open = useMutation({
-    mutationFn: async (name: string) => {
-      const url = await downloadUrl(teamId, cardId, name)
-      window.open(url, '_blank', 'noopener')
-    },
   })
 
   function onPick(e: ChangeEvent<HTMLInputElement>) {
@@ -54,12 +48,10 @@ export function Attachments({ cardId, teamId, role }: Props) {
         {list.data?.map((a) => (
           <li key={a.name} className="flex items-center gap-2 text-sm">
             <a
-              href="#"
+              href={a.signedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-blue-700 underline"
-              onClick={(e) => {
-                e.preventDefault()
-                open.mutate(a.name)
-              }}
             >
               {a.displayName}
             </a>
@@ -88,7 +80,7 @@ export function Attachments({ cardId, teamId, role }: Props) {
           />
         </label>
       )}
-      <ErrorBanner error={validationError ?? list.error ?? upload.error ?? remove.error ?? open.error} />
+      <ErrorBanner error={validationError ?? list.error ?? upload.error ?? remove.error} />
     </section>
   )
 }
