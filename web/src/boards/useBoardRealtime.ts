@@ -23,6 +23,12 @@ export function useBoardRealtime(boardId: string): void {
       }, 200)
     }
 
+    const onComment = (payload: { new: unknown }) => {
+      const cardId = (payload.new as { card_id?: string }).card_id
+      const cards = qc.getQueryData<Card[]>(['cards', boardId])
+      if (cardId && cards?.some((c) => c.id === cardId)) invalidate(['comments', cardId])
+    }
+
     const filter = `board_id=eq.${boardId}`
     const channel = supabase
       .channel(`board:${boardId}`)
@@ -49,12 +55,8 @@ export function useBoardRealtime(boardId: string): void {
         if (action.startsWith('card_comments.')) keys.push(['comments'])
         invalidate(...keys)
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_comments' }, (payload) => {
-        if (payload.eventType === 'DELETE') return
-        const cardId = (payload.new as { card_id?: string }).card_id
-        const cards = qc.getQueryData<Card[]>(['cards', boardId])
-        if (cardId && cards?.some((c) => c.id === cardId)) invalidate(['comments', cardId])
-      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'card_comments' }, onComment)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'card_comments' }, onComment)
       .subscribe()
 
     return () => {
