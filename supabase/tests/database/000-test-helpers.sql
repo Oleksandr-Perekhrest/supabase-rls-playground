@@ -23,15 +23,20 @@ begin
 end $$;
 
 create or replace function tests.get_user_id(p_key text)
-returns uuid language sql stable as $$
+returns uuid language sql stable security definer set search_path = '' as $$
   select id from auth.users where email = p_key || '@test.local'
 $$;
 
 create or replace function tests.authenticate_as(p_key text)
 returns void language plpgsql as $$
+declare
+  v_id uuid := tests.get_user_id(p_key);
 begin
+  if v_id is null then
+    raise exception 'tests.authenticate_as: no user with key %', p_key;
+  end if;
   perform set_config('request.jwt.claims',
-    jsonb_build_object('sub', tests.get_user_id(p_key), 'role', 'authenticated')::text, true);
+    jsonb_build_object('sub', v_id, 'role', 'authenticated')::text, true);
   perform set_config('role', 'authenticated', true);
 end $$;
 
