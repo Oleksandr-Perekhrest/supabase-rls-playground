@@ -8,6 +8,8 @@ const table: [Action, Record<Role, boolean>][] = [
   ['team.delete', { owner: true, member: false, viewer: false }],
   ['members.manage', { owner: true, member: false, viewer: false }],
   ['invites.manage', { owner: true, member: false, viewer: false }],
+  ['invites.revoke', { owner: true, member: false, viewer: false }],
+  ['card.move', { owner: true, member: true, viewer: false }],
   ['board.create', { owner: true, member: true, viewer: false }],
   ['board.rename', { owner: true, member: true, viewer: false }],
   ['board.delete', { owner: true, member: false, viewer: false }],
@@ -21,6 +23,14 @@ const table: [Action, Record<Role, boolean>][] = [
   ['attachment.read', { owner: true, member: true, viewer: true }],
   ['attachment.upload', { owner: true, member: true, viewer: false }],
 ]
+
+describe('members.remove', () => {
+  it('is owner-only unless removing yourself', () => {
+    expect(can('owner', 'members.remove')).toBe(true)
+    expect(can('member', 'members.remove')).toBe(false)
+    expect(can('viewer', 'members.remove', { isSelf: true })).toBe(true)
+  })
+})
 
 describe('can', () => {
   it.each(table)('%s', (action, expected) => {

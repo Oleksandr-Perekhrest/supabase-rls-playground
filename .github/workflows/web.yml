@@ -66,6 +66,9 @@ jobs:
       - name: Generated types are up to date
         run: supabase gen types typescript > /tmp/types.ts && diff /tmp/types.ts web/src/lib/database.types.ts
 
+      - name: Generated policies are up to date
+        run: ./scripts/gen-policies.sh && git diff --exit-code web/src/lib/policies.generated.json
+
       - name: Write env files
         run: ./scripts/local-env.sh
 
