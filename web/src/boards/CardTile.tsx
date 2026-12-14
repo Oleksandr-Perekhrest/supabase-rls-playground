@@ -2,7 +2,17 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Card } from './api'
 
-export function CardTile({ card, disabled, onOpen }: { card: Card; disabled: boolean; onOpen: () => void }) {
+export function CardTile({
+  card,
+  disabled,
+  assigneeName,
+  onOpen,
+}: {
+  card: Card
+  disabled: boolean
+  assigneeName: string | null
+  onOpen: () => void
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     data: { type: 'card', columnId: card.column_id },
@@ -23,6 +33,7 @@ export function CardTile({ card, disabled, onOpen }: { card: Card; disabled: boo
         }`}
       >
         {card.title}
+        {assigneeName && <span className="mt-1 block text-xs text-gray-500">{assigneeName}</span>}
       </button>
     </li>
   )

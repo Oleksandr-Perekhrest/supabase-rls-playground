@@ -15,7 +15,8 @@ import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { can } from '../lib/permissions'
-import { useMyRole } from '../teams/api'
+import { CardDialog } from '../cards/CardDialog'
+import { useMembers, useMyRole } from '../teams/api'
 import {
   createColumn,
   deleteBoard,
@@ -54,7 +55,10 @@ function BoardView({ board }: { board: Board }) {
   const role = useMyRole(board.team_id)
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [, setSearchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const members = useMembers(board.team_id)
+  const memberNames = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
+  const openCardId = searchParams.get('card')
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
   const { move } = useBoardMutations(board.id)
@@ -239,6 +243,7 @@ function BoardView({ board }: { board: Board }) {
               column={column}
               cards={cardsInColumn(cards.data ?? [], column.id)}
               role={role}
+              memberNames={memberNames}
               onOpenCard={(cardId) => setSearchParams({ card: cardId })}
             />
           ))}
@@ -282,6 +287,14 @@ function BoardView({ board }: { board: Board }) {
             ))}
         </div>
       </DndContext>
+      {openCardId && (
+        <CardDialog
+          key={openCardId}
+          board={board}
+          cardId={openCardId}
+          onClose={() => setSearchParams({}, { replace: true })}
+        />
+      )}
     </>
   )
 }

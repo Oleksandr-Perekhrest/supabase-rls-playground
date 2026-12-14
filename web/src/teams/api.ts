@@ -52,6 +52,9 @@ export function useTeam(teamId: string) {
 export function useMembers(teamId: string) {
   return useQuery({
     queryKey: ['members', teamId],
+    // Deliberately long-lived: the role is display-only, and RLS has the final say.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
     queryFn: async (): Promise<Member[]> => {
       const { data, error } = await supabase
         .from('team_members')

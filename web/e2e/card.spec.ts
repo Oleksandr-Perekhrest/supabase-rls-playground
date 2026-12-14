@@ -1,0 +1,137 @@
+import { expect, test, type Page } from '@playwright/test'
+import { inviteAndJoin, signUp } from './helpers'
+
+async function createTeamAndBoard(page: Page): Promise<string> {
+  await page.getByRole('button', { name: 'Create team' }).click()
+  await page.getByLabel('Team name').fill('Card Team')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Card Team' }).click()
+  await expect(page).toHaveURL(/\/teams\/[0-9a-f-]{36}$/)
+  const teamId = page.url().split('/').pop()!
+  await page.getByRole('button', { name: 'New board' }).click()
+  await page.getByLabel('Board name').fill('Sprint')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Sprint' }).click()
+  await expect(page.getByRole('heading', { name: 'Sprint' })).toBeVisible()
+  return teamId
+}
+
+async function addCard(page: Page, column: string, title: string): Promise<void> {
+  const region = page.getByRole('region', { name: column })
+  await region.getByRole('button', { name: 'Add card' }).click()
+  await region.getByLabel('Card title').fill(title)
+  await region.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(region.getByRole('button', { name: title })).toBeVisible()
+}
+
+async function setup(page: Page, owner: string, title = 'Task one'): Promise<string> {
+  await signUp(page, owner)
+  const teamId = await createTeamAndBoard(page)
+  await addCard(page, 'To do', title)
+  return teamId
+}
+
+test('edit title and description', async ({ page }) => {
+  await setup(page, 'Edit Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Title').fill('Renamed task')
+  await dialog.getByLabel('Description').fill('Some details')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Renamed task' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Renamed task' })).toBeVisible()
+  await page.getByRole('button', { name: 'Renamed task' }).click()
+  await expect(page.getByRole('dialog', { name: 'Renamed task' }).getByLabel('Description')).toHaveValue('Some details')
+})
+
+test('assign a card to yourself', async ({ page }) => {
+  await setup(page, 'Assign Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Assignee').selectOption({ label: 'Assign Owner' })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Task one' })).toContainText('Assign Owner')
+})
+
+test('move a card with the Column select', async ({ page }) => {
+  await setup(page, 'Move Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Column').selectOption({ label: 'Done' })
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('region', { name: 'Done' }).getByRole('button', { name: 'Task one' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Done' }).getByRole('button', { name: 'Task one' })).toBeVisible()
+})
+
+test('add, edit and delete a comment', async ({ page }) => {
+  await setup(page, 'Comment Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Add a comment').fill('Looks good')
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  const comments = dialog.getByRole('region', { name: 'Comments' })
+  await expect(comments.getByText('Looks good')).toBeVisible()
+  await expect(comments.getByText('Comment Owner')).toBeVisible()
+
+  await comments.getByRole('button', { name: 'Edit', exact: true }).click()
+  await comments.getByLabel('Edit comment').fill('Looks great')
+  await comments.getByRole('button', { name: 'Save comment' }).click()
+  await expect(comments.getByText('Looks great')).toBeVisible()
+  await expect(comments.getByText('Looks good')).toHaveCount(0)
+
+  await comments.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(comments.getByText('Looks great')).toHaveCount(0)
+})
+
+test('delete a card', async ({ page }) => {
+  await setup(page, 'Delete Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByRole('button', { name: 'Delete card' }).click()
+  await dialog.getByRole('button', { name: 'Confirm delete' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Task one' })).toHaveCount(0)
+})
+
+test('a role change mid-session is reported as filtered by RLS', async ({ page, browser }) => {
+  const teamId = await setup(page, 'Role Owner')
+  const boardUrl = page.url()
+  const memberContext = await browser.newContext()
+  const memberPage = await memberContext.newPage()
+  await signUp(memberPage, 'Role Member')
+  await inviteAndJoin(page, teamId, 'member', memberPage)
+  await memberPage.goto(boardUrl)
+  await memberPage.getByRole('button', { name: 'Task one' }).click()
+  const dialog = memberPage.getByRole('dialog', { name: 'Task one' })
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeVisible()
+  await dialog.getByLabel('Title').fill('Edited by member')
+
+  await page.goto(`/teams/${teamId}/settings`)
+  await page.getByLabel('Role for Role Member').selectOption('viewer')
+  await page.reload()
+  await expect(page.getByLabel('Role for Role Member')).toHaveValue('viewer')
+
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText("Filtered out by RLS: you can't see or change this row.")
+  await memberContext.close()
+})
+
+test("a member who didn't create the card cannot delete it", async ({ page, browser }) => {
+  const teamId = await setup(page, 'Creator Owner')
+  const boardUrl = page.url()
+  const memberContext = await browser.newContext()
+  const memberPage = await memberContext.newPage()
+  await signUp(memberPage, 'Other Member')
+  await inviteAndJoin(page, teamId, 'member', memberPage)
+  await memberPage.goto(boardUrl)
+  await memberPage.getByRole('button', { name: 'Task one' }).click()
+  const dialog = memberPage.getByRole('dialog', { name: 'Task one' })
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Delete card' })).toHaveCount(0)
+  await memberContext.close()
+})

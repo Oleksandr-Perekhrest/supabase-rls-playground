@@ -13,10 +13,11 @@ type Props = {
   column: Column
   cards: Card[]
   role: Role | null
+  memberNames: Map<string, string>
   onOpenCard: (cardId: string) => void
 }
 
-export function ColumnView({ boardId, column, cards, role, onOpenCard }: Props) {
+export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCard }: Props) {
   const qc = useQueryClient()
   const { setNodeRef } = useDroppable({ id: column.id, data: { type: 'column' } })
   const [menuOpen, setMenuOpen] = useState(false)
@@ -135,7 +136,12 @@ export function ColumnView({ boardId, column, cards, role, onOpenCard }: Props) 
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">
           {cards.map((card) => (
-            <CardTile key={card.id} card={card} disabled={!canEdit} onOpen={() => onOpenCard(card.id)} />
+            <CardTile
+              key={card.id}
+              card={card}
+              disabled={!canEdit}
+              assigneeName={card.assignee_id ? (memberNames.get(card.assignee_id) ?? 'Former member') : null}
+              onOpen={() => onOpenCard(card.id)} />
           ))}
         </ul>
       </SortableContext>
