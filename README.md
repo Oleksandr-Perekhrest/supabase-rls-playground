@@ -7,6 +7,7 @@ A team Kanban board that demonstrates Supabase Row Level Security.
 Requirements: Docker, the [Supabase CLI](https://supabase.com/docs/guides/cli) (3.6), Node 24.
 
 ```sh
+./scripts/functions-env.sh      # writes supabase/functions/.env (DEMO_PASSWORD for the demo-login function)
 supabase start                # local Postgres, Auth, Storage, Realtime, Edge Functions
 ./scripts/local-env.sh        # writes web/.env.local and web/.env.test.local from `supabase status`
 cd web && npm ci && npm run dev   # http://127.0.0.1:3000

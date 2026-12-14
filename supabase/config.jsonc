@@ -462,9 +462,11 @@
     // The Deno major version to use.
     "deno_version": 2,
 
-    // "secrets": {
-    //   "secret_key": "env(SECRET_VALUE)"
-    // },
+    // Never a literal: `supabase secrets set` also pushes these to the hosted project.
+    // Locally the value comes from supabase/functions/.env (scripts/functions-env.sh).
+    "secrets": {
+      "DEMO_PASSWORD": "env(DEMO_PASSWORD)"
+    },
   },
 
   "analytics": {
@@ -498,6 +500,12 @@
     }
   },
   "functions": {
+    "demo-login": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/demo-login/deno.json",
+      "entrypoint": "./functions/demo-login/index.ts"
+    },
     "accept-invite": {
       "enabled": true,
       "verify_jwt": true,

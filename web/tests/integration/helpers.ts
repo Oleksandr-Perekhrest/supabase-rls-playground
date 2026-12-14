@@ -84,3 +84,22 @@ export async function invokeAccept(user: TestUser | null, token: unknown): Promi
   }
   return { status: res.status, body }
 }
+
+export async function invokeDemoLogin(
+  user: unknown,
+  method = 'POST',
+): Promise<{ status: number; body: unknown }> {
+  const res = await fetch(`${url}/functions/v1/demo-login`, {
+    method,
+    headers: { 'content-type': 'application/json', apikey: anonKey },
+    body: method === 'POST' ? JSON.stringify({ user }) : undefined,
+  })
+  const text = await res.text()
+  let body: unknown = text
+  try {
+    body = JSON.parse(text)
+  } catch {
+    // keep the raw text
+  }
+  return { status: res.status, body }
+}

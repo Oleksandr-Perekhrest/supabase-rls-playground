@@ -57,6 +57,9 @@ jobs:
         with:
           version: 3.6.0  # pinned: "latest" hits the GitHub API rate limit
 
+      - name: Write Edge Function env
+        run: ./scripts/functions-env.sh
+
       - name: Start local Supabase
         run: supabase start -x studio,imgproxy,vector,logflare
 
