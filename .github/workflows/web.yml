@@ -38,3 +38,36 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:unit
       - run: npm run build
+
+  integration:
+    name: Integration and E2E tests (local Supabase)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0  # pinned: "latest" hits the GitHub API rate limit
+
+      - name: Start local Supabase
+        run: supabase start -x studio,imgproxy,vector,logflare
+
+      - name: Generated types are up to date
+        run: supabase gen types typescript > /tmp/types.ts && diff /tmp/types.ts web/src/lib/database.types.ts
+
+      - name: Write env files
+        run: ./scripts/local-env.sh
+
+      - run: npm ci
+        working-directory: web
+
+      - run: npm run test:integration
+        working-directory: web
