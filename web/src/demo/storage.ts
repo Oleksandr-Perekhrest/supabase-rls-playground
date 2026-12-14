@@ -2,6 +2,7 @@
 // unit-tested without env and is used while the client is being created.
 export const DEMO_TAB_KEY = 'demo-tab-id'
 export const DEMO_HANDOFF_KEY = 'demo-handoff'
+export const FORBIDDEN_KEY = 'try-forbidden' // sessionStorage: per tab
 
 /** Auth options for createClient: a demo tab uses sessionStorage under its own storageKey
  *  (auth-js syncs tabs over BroadcastChannel(storageKey), so a shared key would leak sessions across tabs). */
@@ -19,4 +20,5 @@ export function leaveDemoTab(): void {
   if (typeof sessionStorage === 'undefined') return
   sessionStorage.removeItem(DEMO_TAB_KEY)
   sessionStorage.removeItem(DEMO_HANDOFF_KEY)
+  sessionStorage.removeItem(FORBIDDEN_KEY)
 }

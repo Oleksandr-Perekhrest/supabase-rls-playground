@@ -66,6 +66,17 @@ test('publish, view anonymously, unpublish', async ({ page, browser }) => {
   await expect(anon.getByText(NOT_PUBLIC)).toBeVisible()
   await anon.goto('/public/boards/00000000-0000-0000-0000-000000000000')
   await expect(anon.getByText(NOT_PUBLIC)).toBeVisible()
+  await expect(anon.getByText('Anyone with this link can see it.')).toHaveCount(0)
+  expect(requests.filter((u) => /\/rest\/v1\/(team_members|activity_log)|\/storage\/v1\//.test(u))).toEqual([])
+  // A non-UUID id is not queried (no raw Postgres error).
+  await anon.goto('/public/boards/not-a-uuid')
+  await expect(anon.getByText(NOT_PUBLIC)).toBeVisible()
+  await expect(anon.getByRole('alert')).toHaveCount(0)
+  // A signed-in member can read the private board, but the public view must not show it.
+  await page.goto(url)
+  await expect(page.getByText(NOT_PUBLIC)).toBeVisible()
+  await expect(page.getByText('Anyone with this link can see it.')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: `Pub ${s}` })).toHaveCount(0)
   await ctx.close()
 })
 
@@ -78,6 +89,9 @@ test('a member cannot publish a board: rejected by the DB', async ({ page }) => 
   await page.getByRole('button', { name: 'Board menu' }).click()
   await page.getByRole('menuitem', { name: 'Make board public' }).click()
   await expect(page.getByRole('status', { name: 'Last attempt' })).toContainText('Board visibility rule (not RLS)')
+  await expect(page.getByRole('status', { name: 'Last attempt' })).toContainText(
+    'RLS policy for this action (it allows you; the trigger blocked you):',
+  )
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
   await expect(page.getByText('Public', { exact: true })).toHaveCount(0)

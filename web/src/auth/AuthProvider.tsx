@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
+import { clearAttempts } from '../demo/attempts'
 import { isDemoTab, leaveDemoTab } from '../demo/storage'
 import { supabase } from '../lib/supabase'
 import { AuthContext, type AuthState } from './useAuth'
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (lastUserId.current !== undefined && lastUserId.current !== nextUserId) {
         // Another user (or none): drop everything cached for the previous one and close its realtime channels.
         queryClient.clear()
+        clearAttempts()
         void supabase.removeAllChannels()
       }
       lastUserId.current = nextUserId

@@ -6,18 +6,26 @@ import { useComments } from '../cards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { usePublicProfiles } from './api'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export function PublicBoardPage() {
   const { boardId = '' } = useParams()
-  const board = useBoard(boardId)
+  const validId = UUID_RE.test(boardId)
+  const board = useBoard(validId ? boardId : null)
   const { user } = useAuth()
+  // useBoard returns any board RLS lets the caller read, so a signed-in member also gets private ones.
+  const isPublic = board.data?.is_public === true
+  const notPublic = !validId || (board.data !== undefined && !isPublic)
   return (
     <main className="space-y-4 p-6">
-      <p className="rounded bg-blue-50 px-3 py-2 text-sm text-blue-900">
-        Public board — read-only view. Anyone with this link can see it.
-      </p>
+      {isPublic && (
+        <p className="rounded bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          Public board — read-only view. Anyone with this link can see it.
+        </p>
+      )}
       <ErrorBanner error={board.error} />
-      {board.data === null && <p>This board is not public, or it does not exist.</p>}
-      {board.data && <PublicBoardView board={board.data} />}
+      {notPublic && <p>This board is not public, or it does not exist.</p>}
+      {isPublic && board.data && <PublicBoardView board={board.data} />}
       {!user && (
         <footer className="text-sm">
           <Link className="text-blue-700 hover:underline" to="/">

@@ -1,9 +1,11 @@
 // One small external store behind every preference, so all subscribers update together.
 import { useSyncExternalStore } from 'react'
 import { can, type Action, type PermissionContext } from '../lib/permissions'
+import { useAuth } from '../auth/useAuth'
 import type { Role } from '../lib/types'
+import { isDemoUser } from './session'
+import { FORBIDDEN_KEY } from './storage'
 
-const FORBIDDEN_KEY = 'try-forbidden' // sessionStorage: per tab
 const PINNED_KEY = 'rls-panel' // localStorage
 
 const listeners = new Set<() => void>()
@@ -29,10 +31,21 @@ export function useForbiddenMode(): [boolean, (on: boolean) => void] {
 
 export function usePanelPinned(): [boolean, (on: boolean) => void] {
   const on = useSyncExternalStore(subscribe, readPinned)
-  return [on, (v) => write(localStorage, PINNED_KEY, v)]
+  return [
+    on,
+    (v) => {
+      // Unpinning hides the panel, which holds the toggle: switch the mode off with it.
+      if (!v) sessionStorage.removeItem(FORBIDDEN_KEY)
+      write(localStorage, PINNED_KEY, v)
+    },
+  ]
 }
 
 export function useShowAction(): (role: Role | null, action: Action, ctx?: PermissionContext) => boolean {
   const [forbidden] = useForbiddenMode()
-  return (role, action, ctx) => forbidden || can(role, action, ctx)
+  const [pinned] = usePanelPinned()
+  const { user } = useAuth()
+  // The mode only counts while the panel (and its toggle) is visible.
+  const panelVisible = isDemoUser(user) || pinned
+  return (role, action, ctx) => (forbidden && panelVisible) || can(role, action, ctx)
 }

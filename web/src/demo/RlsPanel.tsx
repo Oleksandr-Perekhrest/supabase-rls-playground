@@ -60,7 +60,11 @@ export function RlsPanel() {
             {attempt.outcome === 'guard' && (
               <>
                 {attempt.guard && <p>{attempt.guard.description}</p>}
-                <p>On a regular team, RLS would decide with:</p>
+                <p>
+                  {attempt.guard?.name === 'demo_guard'
+                    ? 'On a regular team, RLS would decide with:'
+                    : 'RLS policy for this action (it allows you; the trigger blocked you):'}
+                </p>
               </>
             )}
             {attempt.policies.map((p) => (

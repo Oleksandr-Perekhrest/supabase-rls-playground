@@ -68,6 +68,7 @@ test('the demo guard answers before RLS', async ({ page }) => {
   await expect(panel).toContainText('Demo guard (not RLS)')
   await expect(panel).toContainText('On a regular team, RLS would decide with:')
   await expect(panel).toContainText('team_invites_insert')
+  await expect(panel).not.toContainText('it allows you; the trigger blocked you')
   await expect(panel).not.toContainText('42501')
 })
 
@@ -101,8 +102,42 @@ test('a viewer insert is rejected by RLS', async ({ browser }) => {
   await expect(panel).toContainText('Rejected by RLS (error 42501)')
   await expect(panel).toContainText('cards_insert')
   await expect(col.getByText('Nope', { exact: true })).toHaveCount(0)
+  // Hiding the panel also switches the mode off: the viewer is back to the real capabilities.
+  await viewer.getByRole('button', { name: 'Account' }).click()
+  await viewer.getByRole('menuitem', { name: 'Hide RLS panel' }).click()
+  await expect(viewer.getByLabel('Try forbidden actions')).toHaveCount(0)
+  await expect(col.getByRole('button', { name: 'Add card' })).toHaveCount(0)
   await ownerCtx.close()
   await viewerCtx.close()
+})
+
+test('forbidden mode does not leak from a demo tab into a regular account', async ({ browser, page }) => {
+  const ownerCtx = await browser.newContext()
+  const owner = await ownerCtx.newPage()
+  await signUp(owner, 'Owner Leak')
+  await owner.getByRole('button', { name: 'Create team' }).click()
+  await owner.getByLabel('Team name').fill('Leak Team')
+  await owner.getByRole('button', { name: 'Create', exact: true }).click()
+  await owner.getByRole('link', { name: 'Leak Team' }).click()
+  await owner.getByRole('button', { name: 'New board' }).click()
+  await owner.getByLabel('Board name').fill('Leak Board')
+  await owner.getByRole('button', { name: 'Create', exact: true }).click()
+  const teamId = /\/teams\/([^/]+)/.exec(owner.url())![1]!
+
+  await demoLogin(page, 'Bob (member)')
+  await page.getByLabel('Try forbidden actions').check()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Log out' }).click()
+  await page.waitForURL((u) => u.pathname === '/')
+  // M4: a regular signup in this (former demo) tab must not stay tab-scoped.
+  await signUp(page, 'Viewer Leak')
+  expect(await page.evaluate(() => sessionStorage.getItem('demo-tab-id'))).toBeNull()
+  await inviteAndJoin(owner, teamId, 'viewer', page)
+  await page.getByRole('link', { name: 'Leak Board' }).click()
+  await expect(page.getByRole('heading', { name: 'Leak Board' })).toBeVisible()
+  await expect(page.getByLabel('Try forbidden actions')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+  await ownerCtx.close()
 })
 
 test('an allowed action shows Allowed by RLS', async ({ page }) => {
