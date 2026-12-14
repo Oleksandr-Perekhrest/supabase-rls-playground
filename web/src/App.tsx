@@ -6,6 +6,7 @@ import { LoginPage } from './auth/LoginPage'
 import { RequireAuth } from './auth/RequireAuth'
 import { SignupPage } from './auth/SignupPage'
 import { useAuth } from './auth/useAuth'
+import { InvitePage } from './invites/InvitePage'
 import { TeamPage } from './teams/TeamPage'
 import { TeamSettingsPage } from './teams/TeamSettingsPage'
 import { TeamsPage } from './teams/TeamsPage'
@@ -47,6 +48,7 @@ export default function App() {
               <Route path="/teams" element={<TeamsPage />} />
               <Route path="/teams/:teamId" element={<TeamPage />} />
               <Route path="/teams/:teamId/settings" element={<TeamSettingsPage />} />
+              <Route path="/invite/:token" element={<InvitePage />} />
             </Route>
             <Route path="*" element={<Placeholder title="Not found" />} />
           </Routes>
