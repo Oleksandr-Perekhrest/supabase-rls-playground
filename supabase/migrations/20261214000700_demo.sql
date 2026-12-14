@@ -42,11 +42,19 @@ begin
       v_what := 'the team';
     end if;
   else
-    v_team_id := case tg_table_name
-      when 'boards' then old.team_id
-      else coalesce(new.team_id, old.team_id)
-    end;
-    if exists (select 1 from public.teams t where t.id = v_team_id and t.is_demo) then
+    -- On UPDATE both the old and the new team count, so rows cannot be moved out of a demo team.
+    if tg_table_name = 'boards' then
+      v_team_id := old.team_id;
+    elsif tg_op = 'UPDATE' then
+      v_team_id := old.team_id;
+    else
+      v_team_id := coalesce(new.team_id, old.team_id);
+    end if;
+    if exists (
+         select 1 from public.teams t
+         where t.is_demo
+           and (t.id = v_team_id or (tg_op = 'UPDATE' and tg_table_name = 'team_members' and t.id = new.team_id))
+       ) then
       v_what := case tg_table_name
         when 'boards' then 'boards'
         when 'team_members' then 'membership'

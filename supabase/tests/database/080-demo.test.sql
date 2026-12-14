@@ -1,5 +1,5 @@
 begin;
-select plan(24);
+select plan(25);
 
 -- The local seed already created demo users and teams; clear them inside this rolled-back transaction.
 delete from teams;
@@ -37,6 +37,16 @@ select tests.authenticate_as('victor');
 select throws_ok(
   $$ delete from team_members where user_id = auth.uid() $$,
   'P0001', 'demo_guard: membership is locked in the shared demo', 'victor cannot leave');
+
+-- moving a membership row out of the demo team is blocked (column privilege)
+select tests.clear_authentication();
+select set_config('t.carolteam', (select id::text from (select gen_random_uuid() as id) x), true);
+insert into teams (id, name, created_by) values (current_setting('t.carolteam')::uuid, 'Carol Home', tests.get_user_id('carol'));
+insert into team_members (team_id, user_id, role) values (current_setting('t.carolteam')::uuid, tests.get_user_id('alice'), 'owner');
+select tests.authenticate_as('alice');
+select throws_ok(
+  $$ update team_members set team_id = current_setting('t.carolteam')::uuid where team_id = current_setting('t.team')::uuid and user_id = current_setting('t.bob')::uuid $$,
+  '42501', null, 'alice cannot move bob out of the demo team');
 
 -- content stays free
 select tests.authenticate_as('bob');

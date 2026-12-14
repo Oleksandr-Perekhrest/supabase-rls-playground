@@ -32,6 +32,10 @@ create policy team_members_update on public.team_members for update to authentic
   with check (private.has_role_at_least(team_id, 'owner'));
 comment on policy team_members_update on public.team_members is 'Only team owners can change member roles.';
 
+-- Membership rows can only change role; moving a row to another team or user is not allowed.
+revoke update on public.team_members from anon, authenticated;
+grant update (role) on public.team_members to authenticated;
+
 create policy team_members_delete on public.team_members for delete to authenticated
   using (private.has_role_at_least(team_id, 'owner') or user_id = (select auth.uid()));
 comment on policy team_members_delete on public.team_members is 'Owners can remove members; anyone can remove themselves (leave the team).';

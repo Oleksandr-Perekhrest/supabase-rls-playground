@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(19);
 
 select tests.create_user('alice');
 select tests.create_user('bob');
@@ -70,6 +70,12 @@ select throws_ok(
 select lives_ok(format($$ delete from teams where id = %L $$, current_setting('test.acme')), 'owner can delete the team (cascade passes the guard)');
 select tests.clear_authentication();
 select is((select count(*) from team_members where team_id = current_setting('test.acme')::uuid), 0::bigint, 'memberships cascaded away');
+
+-- membership rows can only change role
+select tests.authenticate_as('alice');
+select throws_ok(
+  format($$ update team_members set team_id = %L where user_id = %L $$, current_setting('test.acme'), tests.get_user_id('bob')),
+  '42501', null, 'owner cannot update team_members.team_id');
 
 select * from finish();
 rollback;
