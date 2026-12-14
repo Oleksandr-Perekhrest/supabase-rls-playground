@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { AppLayout } from './auth/AppLayout'
+import { AuthProvider } from './auth/AuthProvider'
+import { LoginPage } from './auth/LoginPage'
+import { RequireAuth } from './auth/RequireAuth'
+import { SignupPage } from './auth/SignupPage'
+import { useAuth } from './auth/useAuth'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
@@ -13,16 +19,34 @@ function Placeholder({ title }: { title: string }) {
   )
 }
 
+function Home() {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  return <Navigate to={user ? '/teams' : '/login'} replace />
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Navigate to="/login" replace />} />
-          <Route path="/login" element={<Placeholder title="Log in" />} />
-          <Route path="*" element={<Placeholder title="Not found" />} />
-        </Routes>
-      </BrowserRouter>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route
+              element={
+                <RequireAuth>
+                  <AppLayout />
+                </RequireAuth>
+              }
+            >
+              <Route path="/teams" element={<Placeholder title="Your teams" />} />
+            </Route>
+            <Route path="*" element={<Placeholder title="Not found" />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
     </QueryClientProvider>
   )
 }
