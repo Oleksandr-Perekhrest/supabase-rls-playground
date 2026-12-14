@@ -14,6 +14,12 @@ test('two demo users in two tabs stay independent', async ({ context }) => {
   await expect(b.getByRole('link', { name: "Eve's Side Project" })).toBeVisible()
   await expect(b.getByRole('link', { name: 'Acme Demo Team' })).toHaveCount(0)
 
+  // Live check first: a shared storageKey would switch A through the BroadcastChannel without a reload.
+  await expect(a.getByRole('button', { name: 'Account: Alice' })).toBeVisible()
+  await a.getByRole('link', { name: 'Acme Demo Team' }).click()
+  await expect(a.getByRole('button', { name: 'Account: Alice' })).toBeVisible()
+  await a.goto('/teams')
+  await expect(a.getByRole('link', { name: 'Acme Demo Team' })).toBeVisible()
   await a.reload()
   await expect(a.getByRole('button', { name: 'Account: Alice' })).toBeVisible()
   await expect(a.getByRole('link', { name: 'Acme Demo Team' })).toBeVisible()

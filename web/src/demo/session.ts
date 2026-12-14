@@ -29,17 +29,20 @@ export async function startDemoSession(user: DemoUserKey): Promise<void> {
   window.location.assign('/teams')
 }
 
-export async function consumeDemoHandoff(): Promise<void> {
+/** Returns false when the handoff failed and the page is navigating away: the caller must not render. */
+export async function consumeDemoHandoff(): Promise<boolean> {
   const raw = sessionStorage.getItem(DEMO_HANDOFF_KEY)
-  if (raw === null) return
+  if (raw === null) return true
   try {
     const { error } = await supabase.auth.setSession(JSON.parse(raw) as { access_token: string; refresh_token: string })
     if (error) throw error
     sessionStorage.removeItem(DEMO_HANDOFF_KEY)
+    return true
   } catch {
     // The demo-keyed client must not stay in memory: reload without the tab id.
     leaveDemoTab()
     window.location.assign('/')
+    return false
   }
 }
 
