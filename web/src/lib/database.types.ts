@@ -263,6 +263,9 @@ isOneToOne: false
 "create_team":
 { Args: { "p_name": string }; Returns: string
                            },
+"demo_public_board_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "log_denied_attempt":
 { Args: { "p_action": string,"p_board_id": string,"p_details"?: Json }; Returns: string
                            }

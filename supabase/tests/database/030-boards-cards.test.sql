@@ -96,7 +96,7 @@ select throws_ok(
 
 -- anon can read the now-public board but not write
 select tests.authenticate_as_anon();
-select is((select count(*) from cards where title <> ''), 1::bigint, 'anon reads cards of a public board');
+select is((select count(*) from cards where title <> '' and board_id = current_setting('t.board')::uuid), 1::bigint, 'anon reads cards of a public board');
 
 -- columns CRUD per role (board is public now, so anon is exercised in 050)
 select tests.authenticate_as('bob');
