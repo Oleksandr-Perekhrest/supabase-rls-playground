@@ -6,7 +6,7 @@
 
 **Architecture:** A local Supabase stack (Supabase CLI + Docker) holds SQL migrations in `supabase/migrations/`. All authorization lives in RLS policies that call small `security definer` helpers in a non-exposed `private` schema. Non-RLS rules (demo guard, last-owner protection, board visibility) are separate, clearly named triggers. pgTAP tests in `supabase/tests/database/` impersonate users by setting the `authenticated`/`anon` role and JWT claims.
 
-**Tech Stack:** Supabase CLI (2.x), Postgres 17, pgTAP, GitHub Actions.
+**Tech Stack:** Supabase CLI (≥ 2.x; 3.6.0 installed), Postgres 17, pgTAP, GitHub Actions.
 
 **Spec:** `docs/superpowers/specs/2026-12-14-team-kanban-rls-playground-design.md` (sections 4, 8.1, 8.2, 8.4–8.6, 8.12 are the ones this plan implements)
 
@@ -93,7 +93,7 @@ supabase/
 
 - [ ] **Step 1: Install tooling**
   Run: `brew install supabase/tap/supabase` and ensure Docker Desktop is running.
-  Run: `supabase --version` → prints 2.x. Run: `docker info --format '{{.ServerVersion}}'` → prints a version (no error).
+  Run: `supabase --version` → prints 2.x or newer (3.6.0 is installed). Run: `docker info --format '{{.ServerVersion}}'` → prints a version (no error).
 
 - [ ] **Step 2: Init and start**
   Run: `supabase init` (answer "no" to IDE settings), then `supabase start`.
