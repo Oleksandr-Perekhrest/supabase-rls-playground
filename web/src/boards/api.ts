@@ -190,3 +190,11 @@ export function useActivity(boardId: string) {
     },
   })
 }
+
+export async function setBoardPublic(boardId: string, isPublic: boolean) {
+  return expectRows(await supabase.from('boards').update({ is_public: isPublic }).eq('id', boardId).select('id'))
+}
+
+export function publicBoardLink(boardId: string): string {
+  return `${window.location.origin}/public/boards/${boardId}`
+}

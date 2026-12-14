@@ -1,0 +1,92 @@
+import { randomUUID } from 'node:crypto'
+import { expect, test } from '@playwright/test'
+import { demoLogin } from './demo'
+import { signUp } from './helpers'
+
+const NOT_PUBLIC = 'This board is not public, or it does not exist.'
+
+test('publish, view anonymously, unpublish', async ({ page, browser }) => {
+  const s = randomUUID().slice(0, 8)
+  const owner = `Pub Owner ${s}`
+  await signUp(page, owner)
+  await page.getByRole('button', { name: 'Create team' }).click()
+  await page.getByLabel('Team name').fill(`Pub Team ${s}`)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: `Pub Team ${s}` }).click()
+  await page.getByRole('button', { name: 'New board' }).click()
+  await page.getByLabel('Board name').fill(`Pub ${s}`)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: `Pub ${s}` }).click()
+  await expect(page.getByRole('heading', { name: `Pub ${s}` })).toBeVisible()
+
+  const todo = page.getByRole('region', { name: 'To do' })
+  await todo.getByRole('button', { name: 'Add card' }).click()
+  await todo.getByLabel('Card title').fill(`Visible ${s}`)
+  await todo.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: `Visible ${s}` }).click()
+  const dialog = page.getByRole('dialog', { name: `Visible ${s}` })
+  await dialog.getByLabel('Assignee').selectOption({ label: owner })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: `Visible ${s}` }).click()
+  await page.getByRole('dialog', { name: `Visible ${s}` }).getByLabel('Add a comment').fill(`hello ${s}`)
+  await page.getByRole('dialog', { name: `Visible ${s}` }).getByRole('button', { name: 'Comment' }).click()
+  await expect(page.getByRole('dialog', { name: `Visible ${s}` })).toContainText(`hello ${s}`)
+  await page.getByRole('dialog', { name: `Visible ${s}` }).getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('button', { name: 'Board menu' }).click()
+  await page.getByRole('menuitem', { name: 'Make board public' }).click()
+  await expect(page.getByText('Public', { exact: true })).toBeVisible()
+  const link = page.getByLabel('Public link')
+  await expect(link).toHaveValue(/\/public\/boards\/[0-9a-f-]{36}$/)
+  const url = await link.inputValue()
+
+  const ctx = await browser.newContext()
+  const anon = await ctx.newPage()
+  const requests: string[] = []
+  anon.on('request', (r) => requests.push(r.url()))
+  await anon.goto(url)
+  await expect(anon.getByText('Public board — read-only view. Anyone with this link can see it.')).toBeVisible()
+  const col = anon.getByRole('region', { name: 'To do' })
+  await expect(col.getByRole('button', { name: `Visible ${s}` })).toContainText(owner)
+  await col.getByRole('button', { name: `Visible ${s}` }).click()
+  const card = anon.getByRole('dialog', { name: `Visible ${s}` })
+  await expect(card.getByText(`Assignee: ${owner}`)).toBeVisible()
+  await expect(card.getByRole('region', { name: 'Comments' })).toContainText(`hello ${s}`)
+  await expect(card.getByRole('region', { name: 'Comments' })).toContainText(owner)
+  await expect(anon.getByRole('complementary', { name: 'Activity' })).toHaveCount(0)
+  await expect(anon.getByRole('region', { name: 'Attachments' })).toHaveCount(0)
+  await expect(anon.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+  expect(requests.filter((u) => /\/rest\/v1\/(team_members|activity_log)|\/storage\/v1\//.test(u))).toEqual([])
+
+  await page.getByRole('button', { name: 'Board menu' }).click()
+  await page.getByRole('menuitem', { name: 'Make board private' }).click()
+  await expect(page.getByText('Public', { exact: true })).toHaveCount(0)
+  await anon.reload()
+  await expect(anon.getByText(NOT_PUBLIC)).toBeVisible()
+  await anon.goto('/public/boards/00000000-0000-0000-0000-000000000000')
+  await expect(anon.getByText(NOT_PUBLIC)).toBeVisible()
+  await ctx.close()
+})
+
+test('a member cannot publish a board: rejected by the DB', async ({ page }) => {
+  await demoLogin(page, 'Bob (member)')
+  await page.getByLabel('Try forbidden actions').check()
+  await page.getByRole('link', { name: 'Acme Demo Team' }).click()
+  await page.getByRole('link', { name: 'Product Launch' }).click()
+  await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+  await page.getByRole('button', { name: 'Board menu' }).click()
+  await page.getByRole('menuitem', { name: 'Make board public' }).click()
+  await expect(page.getByRole('status', { name: 'Last attempt' })).toContainText('Board visibility rule (not RLS)')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+  await expect(page.getByText('Public', { exact: true })).toHaveCount(0)
+})
+
+test('landing links to the public demo board', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'View a public demo board' }).click()
+  await expect(page.getByRole('heading', { name: 'Public Roadmap' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Public boards/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+})

@@ -20,7 +20,9 @@ import { useMembers, useMyRole } from '../teams/api'
 import {
   createColumn,
   deleteBoard,
+  publicBoardLink,
   renameBoard,
+  setBoardPublic,
   useBoard,
   useBoardMutations,
   useCards,
@@ -98,6 +100,16 @@ function BoardView({ board }: { board: Board }) {
       void navigate(`/teams/${board.team_id}`)
     },
   })
+  const publish = useMutation({
+    mutationFn: (isPublic: boolean) => setBoardPublic(board.id, isPublic),
+    meta: { action: 'board.publish', boardId: board.id },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['board', board.id] }),
+        qc.invalidateQueries({ queryKey: ['boards', board.team_id] }),
+      ])
+    },
+  })
   const addColumn = useMutation({
     mutationFn: (n: string) => createColumn(board.id, n),
     meta: { action: 'column.create', boardId: board.id },
@@ -154,7 +166,21 @@ function BoardView({ board }: { board: Board }) {
           Back to team
         </Link>
         <h1 className="text-2xl font-semibold">{board.name}</h1>
-        {(showAction(role, 'board.rename') || showAction(role, 'board.delete')) && (
+        {board.is_public && (
+          <>
+            <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Public</span>
+            <label className="flex items-center gap-2 text-sm">
+              Public link
+              <input
+                readOnly
+                value={publicBoardLink(board.id)}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-80 rounded border border-gray-300 px-2 py-1 text-xs"
+              />
+            </label>
+          </>
+        )}
+        {(showAction(role, 'board.rename') || showAction(role, 'board.delete') || showAction(role, 'board.publish')) && (
           <div className="relative">
             <button
               type="button"
@@ -181,6 +207,20 @@ function BoardView({ board }: { board: Board }) {
                     }}
                   >
                     Rename board
+                  </button>
+                )}
+                {showAction(role, 'board.publish') && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
+                    onClick={() => {
+                      publish.reset()
+                      publish.mutate(!board.is_public)
+                      setMenuOpen(false)
+                    }}
+                  >
+                    {board.is_public ? 'Make board private' : 'Make board public'}
                   </button>
                 )}
                 {showAction(role, 'board.delete') && (
@@ -240,7 +280,7 @@ function BoardView({ board }: { board: Board }) {
           </div>
         </div>
       )}
-      <ErrorBanner error={rename.error ?? remove.error ?? columns.error ?? cards.error ?? move.error} />
+      <ErrorBanner error={rename.error ?? remove.error ?? publish.error ?? columns.error ?? cards.error ?? move.error} />
       <div className="flex items-start gap-4">
       <DndContext sensors={sensors} collisionDetection={collision} onDragEnd={onDragEnd}>
         <div className="flex min-w-0 flex-1 items-start gap-4 overflow-x-auto pb-4">

@@ -7,6 +7,7 @@ import { RequireAuth } from './auth/RequireAuth'
 import { SignupPage } from './auth/SignupPage'
 import { BoardPage } from './boards/BoardPage'
 import { InvitePage } from './invites/InvitePage'
+import { PublicBoardPage } from './public/PublicBoardPage'
 import { createMutationCache } from './demo/mutationCache'
 import { LandingPage } from './landing/LandingPage'
 import { TeamPage } from './teams/TeamPage'
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/public/boards/:boardId" element={<PublicBoardPage />} />
             <Route
               element={
                 <RequireAuth>
