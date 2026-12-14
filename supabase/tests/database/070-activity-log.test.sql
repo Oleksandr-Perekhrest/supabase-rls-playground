@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(14);
 
 select tests.make_acme();
 select set_config('t.board', tests.id_of('boards', 'Acme Board')::text, true);
@@ -35,6 +35,9 @@ select lives_ok(
   format($$ select log_denied_attempt(%L, 'cards.move', '{}') $$, current_setting('t.board')),
   'member can log a denied attempt');
 select is((select count(*) from activity_log where actor_id = tests.get_user_id('victor') and not succeeded), 1::bigint, 'denied row recorded for victor');
+select ok(
+  (select count(*) from activity_log where team_id = tests.id_of('teams', 'Acme Demo Team')) >= 1,
+  'member can read Acme activity');
 select throws_ok(
   format($$ select log_denied_attempt(%L, repeat('a', 65), '{}') $$, current_setting('t.board')),
   '22001', null, 'overlong action rejected');
