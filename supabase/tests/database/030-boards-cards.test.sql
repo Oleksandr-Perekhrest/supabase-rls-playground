@@ -4,11 +4,11 @@ select plan(21);
 select tests.make_acme();
 
 -- ids are looked up as postgres (RLS bypassed) and stored for later use
-select set_config('t.acme', tests.id_of('teams', 'Acme Demo Team')::text, true);
+select set_config('t.acme', tests.id_of('teams', 'Acme')::text, true);
 select set_config('t.board', tests.id_of('boards', 'Acme Board')::text, true);
 select set_config('t.col', tests.id_of('columns', 'Todo')::text, true);
 select set_config('t.card', tests.id_of('cards', 'Acme card')::text, true);
-select set_config('t.eveteam', tests.id_of('teams', 'Eve''s Side Project')::text, true);
+select set_config('t.eveteam', tests.id_of('teams', 'Eve Team')::text, true);
 
 -- visibility
 select tests.authenticate_as('victor');

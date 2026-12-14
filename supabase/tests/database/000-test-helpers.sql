@@ -68,7 +68,7 @@ declare
   v_col uuid;
 begin
   -- the add_creator_as_owner trigger adds alice / eve as owners
-  insert into public.teams (name, created_by) values ('Acme Demo Team', v_alice) returning id into v_team;
+  insert into public.teams (name, created_by) values ('Acme', v_alice) returning id into v_team;
   insert into public.team_members (team_id, user_id, role) values
     (v_team, v_bob, 'member'),
     (v_team, v_victor, 'viewer');
@@ -76,7 +76,7 @@ begin
   insert into public.columns (board_id, name, position) values (v_board, 'Todo', 1) returning id into v_col;
   insert into public.cards (board_id, column_id, title, position, created_by)
     values (v_board, v_col, 'Acme card', 1, v_alice);
-  insert into public.teams (name, created_by) values ('Eve''s Side Project', v_eve);
+  insert into public.teams (name, created_by) values ('Eve Team', v_eve);
 end $$;
 
 -- Looks up a row id by name (title for cards), bypassing RLS. Raises if missing or ambiguous.

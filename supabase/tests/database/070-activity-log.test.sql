@@ -23,7 +23,7 @@ select is((select count(*) from activity_log where action = 'cards.move'), 1::bi
 -- tamper-proof
 select tests.authenticate_as('victor');
 select throws_ok(
-  format($$ insert into activity_log (team_id, action, succeeded) values (%L, 'x', true) $$, tests.id_of('teams', 'Acme Demo Team')),
+  format($$ insert into activity_log (team_id, action, succeeded) values (%L, 'x', true) $$, tests.id_of('teams', 'Acme')),
   '42501', null, 'cannot insert into activity_log');
 select tests.authenticate_as('bob');
 with u as (update activity_log set action = 'forged' returning 1)
@@ -36,7 +36,7 @@ select lives_ok(
   'member can log a denied attempt');
 select is((select count(*) from activity_log where actor_id = tests.get_user_id('victor') and not succeeded), 1::bigint, 'denied row recorded for victor');
 select ok(
-  (select count(*) from activity_log where team_id = tests.id_of('teams', 'Acme Demo Team')) >= 1,
+  (select count(*) from activity_log where team_id = tests.id_of('teams', 'Acme')) >= 1,
   'member can read Acme activity');
 select throws_ok(
   format($$ select log_denied_attempt(%L, repeat('a', 65), '{}') $$, current_setting('t.board')),
@@ -58,7 +58,7 @@ select lives_ok(
 
 -- team delete cascade
 select lives_ok(
-  format($$ delete from teams where id = %L $$, tests.id_of('teams', 'Acme Demo Team')),
+  format($$ delete from teams where id = %L $$, tests.id_of('teams', 'Acme')),
   'deleting the team cascades without logging FK errors');
 
 select * from finish();

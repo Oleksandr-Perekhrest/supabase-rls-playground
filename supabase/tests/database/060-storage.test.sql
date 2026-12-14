@@ -2,13 +2,13 @@ begin;
 select plan(14);
 
 select tests.make_acme();
-select set_config('t.team', tests.id_of('teams', 'Acme Demo Team')::text, true);
+select set_config('t.team', tests.id_of('teams', 'Acme')::text, true);
 select set_config('t.card', tests.id_of('cards', 'Acme card')::text, true);
 
 -- Eve's team has no board yet: give it a card so we can test cross-team card paths.
 do $$
 declare
-  v_team uuid := tests.id_of('teams', 'Eve''s Side Project');
+  v_team uuid := tests.id_of('teams', 'Eve Team');
   v_eve uuid := tests.get_user_id('eve');
   v_board uuid;
   v_col uuid;
