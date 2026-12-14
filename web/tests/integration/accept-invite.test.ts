@@ -19,6 +19,8 @@ beforeAll(async () => {
     createUser('Oscar'),
   ])
   ;({ teamId } = await createTeamWithBoard(alice))
+  // Warm up the edge runtime (first call downloads npm deps) so no test pays the cold start.
+  expect((await invokeAccept(oscar, 'warm-up')).status).toBe(404)
 })
 
 describe('accept-invite', () => {

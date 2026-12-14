@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { adminClient } from './admin'
 import { signUp } from './helpers'
 
 async function createTeam(page: Page, name: string): Promise<void> {
@@ -60,4 +61,30 @@ test('delete a team', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Delete team' }).click()
   await expect(page).toHaveURL(/\/teams$/)
   await expect(page.getByRole('link', { name: 'QA Team' })).toHaveCount(0)
+})
+
+test('an expired invite is not listed', async ({ page }) => {
+  await signUp(page, 'Expiry Owner')
+  await createTeam(page, 'QA Team')
+  await openSettings(page, 'QA Team')
+  const teamId = page.url().split('/').at(-2)!
+  await page.getByLabel('Invite role').selectOption('viewer')
+  await page.getByRole('button', { name: 'Create invite' }).click()
+  await expect(page.getByLabel('Invite link')).toHaveCount(1)
+
+  const upd = await adminClient()
+    .from('team_invites')
+    .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+    .eq('team_id', teamId)
+    .select('id')
+  expect(upd.error).toBeNull()
+  expect(upd.data).toHaveLength(1)
+
+  // Creating a live invite after a reload refetches the whole list; only the live one may appear.
+  await page.reload()
+  await page.getByLabel('Invite role').selectOption('member')
+  await page.getByRole('button', { name: 'Create invite' }).click()
+  await expect(page.getByLabel('Invite link')).toHaveCount(1)
+  await page.waitForTimeout(500)
+  await expect(page.getByLabel('Invite link')).toHaveCount(1)
 })
