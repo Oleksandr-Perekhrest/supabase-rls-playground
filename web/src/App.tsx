@@ -7,12 +7,14 @@ import { RequireAuth } from './auth/RequireAuth'
 import { SignupPage } from './auth/SignupPage'
 import { BoardPage } from './boards/BoardPage'
 import { InvitePage } from './invites/InvitePage'
+import { createMutationCache } from './demo/mutationCache'
 import { LandingPage } from './landing/LandingPage'
 import { TeamPage } from './teams/TeamPage'
 import { TeamSettingsPage } from './teams/TeamSettingsPage'
 import { TeamsPage } from './teams/TeamsPage'
 
-const queryClient = new QueryClient({
+const queryClient: QueryClient = new QueryClient({
+  mutationCache: createMutationCache(() => queryClient),
   defaultOptions: { queries: { retry: false } },
 })
 

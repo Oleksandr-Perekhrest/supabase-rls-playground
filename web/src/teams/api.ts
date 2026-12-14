@@ -103,18 +103,21 @@ export function useTeamMutations(teamId?: string) {
   })
 
   const renameTeam = useMutation({
+    meta: { action: 'team.rename' },
     mutationFn: async (name: string) =>
       expectRows(await supabase.from('teams').update({ name }).eq('id', teamId!).select('id')),
     onSuccess: () => invalidate(['teams'], ['team', teamId!]),
   })
 
   const deleteTeam = useMutation({
+    meta: { action: 'team.delete' },
     mutationFn: async () =>
       expectRows(await supabase.from('teams').delete().eq('id', teamId!).select('id')),
     onSuccess: () => invalidate(['teams']),
   })
 
   const setMemberRole = useMutation({
+    meta: { action: 'members.manage' },
     mutationFn: async ({ userId, role }: { userId: string; role: Role }) =>
       expectRows(
         await supabase
@@ -128,6 +131,22 @@ export function useTeamMutations(teamId?: string) {
   })
 
   const removeMember = useMutation({
+    meta: { action: 'members.remove' },
+    mutationFn: async (userId: string) =>
+      expectRows(
+        await supabase
+          .from('team_members')
+          .delete()
+          .eq('team_id', teamId!)
+          .eq('user_id', userId)
+          .select('user_id'),
+      ),
+    onSuccess: () => invalidate(['members', teamId!], ['teams']),
+  })
+
+  // Leaving removes yourself: same action as removing a member, but allowed for any role ({ isSelf: true }).
+  const leaveTeam = useMutation({
+    meta: { action: 'members.remove' },
     mutationFn: async (userId: string) =>
       expectRows(
         await supabase
@@ -141,6 +160,7 @@ export function useTeamMutations(teamId?: string) {
   })
 
   const createInvite = useMutation({
+    meta: { action: 'invites.manage' },
     mutationFn: async (role: 'member' | 'viewer') => {
       const rows = expectRows(
         await supabase
@@ -154,10 +174,11 @@ export function useTeamMutations(teamId?: string) {
   })
 
   const revokeInvite = useMutation({
+    meta: { action: 'invites.revoke' },
     mutationFn: async (inviteId: string) =>
       expectRows(await supabase.from('team_invites').delete().eq('id', inviteId).select('id')),
     onSuccess: () => invalidate(['invites', teamId!]),
   })
 
-  return { createTeam, renameTeam, deleteTeam, setMemberRole, removeMember, createInvite, revokeInvite }
+  return { createTeam, renameTeam, deleteTeam, setMemberRole, removeMember, leaveTeam, createInvite, revokeInvite }
 }

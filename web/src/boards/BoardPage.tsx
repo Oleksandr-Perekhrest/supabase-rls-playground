@@ -14,7 +14,7 @@ import {
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import { CardDialog } from '../cards/CardDialog'
 import { useMembers, useMyRole } from '../teams/api'
 import {
@@ -55,6 +55,7 @@ export function BoardPage() {
 
 function BoardView({ board }: { board: Board }) {
   const role = useMyRole(board.team_id)
+  const showAction = useShowAction()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -79,6 +80,7 @@ function BoardView({ board }: { board: Board }) {
 
   const rename = useMutation({
     mutationFn: (n: string) => renameBoard(board.id, n),
+    meta: { action: 'board.rename', boardId: board.id },
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['board', board.id] }),
@@ -89,6 +91,7 @@ function BoardView({ board }: { board: Board }) {
   })
   const remove = useMutation({
     mutationFn: () => deleteBoard(board.id),
+    meta: { action: 'board.delete', boardId: board.id },
     onSuccess: async () => {
       qc.removeQueries({ queryKey: ['board', board.id] })
       await qc.invalidateQueries({ queryKey: ['boards', board.team_id] })
@@ -97,6 +100,7 @@ function BoardView({ board }: { board: Board }) {
   })
   const addColumn = useMutation({
     mutationFn: (n: string) => createColumn(board.id, n),
+    meta: { action: 'column.create', boardId: board.id },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['columns', board.id] })
       setColumnName('')
@@ -150,7 +154,7 @@ function BoardView({ board }: { board: Board }) {
           Back to team
         </Link>
         <h1 className="text-2xl font-semibold">{board.name}</h1>
-        {(can(role, 'board.rename') || can(role, 'board.delete')) && (
+        {(showAction(role, 'board.rename') || showAction(role, 'board.delete')) && (
           <div className="relative">
             <button
               type="button"
@@ -164,7 +168,7 @@ function BoardView({ board }: { board: Board }) {
             </button>
             {menuOpen && (
               <div role="menu" className="absolute left-0 z-30 mt-1 w-44 rounded border border-gray-200 bg-white shadow">
-                {can(role, 'board.rename') && (
+                {showAction(role, 'board.rename') && (
                   <button
                     type="button"
                     role="menuitem"
@@ -179,7 +183,7 @@ function BoardView({ board }: { board: Board }) {
                     Rename board
                   </button>
                 )}
-                {can(role, 'board.delete') && (
+                {showAction(role, 'board.delete') && (
                   <button
                     type="button"
                     role="menuitem"
@@ -251,7 +255,7 @@ function BoardView({ board }: { board: Board }) {
               onOpenCard={(cardId) => setSearchParams({ card: cardId })}
             />
           ))}
-          {can(role, 'column.create') &&
+          {showAction(role, 'column.create') &&
             (addingColumn ? (
               <form
                 onSubmit={(e) => submit(e, () => addColumn.mutate(columnName.trim()))}

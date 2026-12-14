@@ -2,13 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
 import { useMembers } from '../teams/api'
 import { addComment, deleteComment, editComment, useComments } from './api'
 
-export function Comments({ cardId, teamId, role }: { cardId: string; teamId: string; role: Role | null }) {
+export function Comments({ cardId, teamId, boardId, role }: { cardId: string; teamId: string; boardId: string; role: Role | null }) {
   const { user } = useAuth()
+  const showAction = useShowAction()
   const qc = useQueryClient()
   const comments = useComments(cardId)
   const members = useMembers(teamId)
@@ -19,6 +20,7 @@ export function Comments({ cardId, teamId, role }: { cardId: string; teamId: str
   const refresh = () => qc.invalidateQueries({ queryKey: ['comments', cardId] })
   const add = useMutation({
     mutationFn: (b: string) => addComment(cardId, b),
+    meta: { action: 'comment.create', boardId },
     onSuccess: async () => {
       await refresh()
       setBody('')
@@ -26,12 +28,17 @@ export function Comments({ cardId, teamId, role }: { cardId: string; teamId: str
   })
   const edit = useMutation({
     mutationFn: (v: { id: string; body: string }) => editComment(v.id, v.body),
+    meta: { action: 'comment.edit', boardId },
     onSuccess: async () => {
       await refresh()
       setEditingId(null)
     },
   })
-  const remove = useMutation({ mutationFn: (id: string) => deleteComment(id), onSuccess: refresh })
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteComment(id),
+    meta: { action: 'comment.delete', boardId },
+    onSuccess: refresh,
+  })
 
   const names = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
 
@@ -77,7 +84,7 @@ export function Comments({ cardId, teamId, role }: { cardId: string; teamId: str
               )}
               {editingId !== c.id && (
                 <div className="mt-1 flex gap-2">
-                  {can(role, 'comment.edit', { isAuthor }) && (
+                  {showAction(role, 'comment.edit', { isAuthor }) && (
                     <button
                       type="button"
                       className="text-xs text-blue-700 hover:underline"
@@ -90,7 +97,7 @@ export function Comments({ cardId, teamId, role }: { cardId: string; teamId: str
                       Edit
                     </button>
                   )}
-                  {can(role, 'comment.delete', { isAuthor }) && (
+                  {showAction(role, 'comment.delete', { isAuthor }) && (
                     <button
                       type="button"
                       className="text-xs text-red-700 hover:underline"
@@ -106,7 +113,7 @@ export function Comments({ cardId, teamId, role }: { cardId: string; teamId: str
           )
         })}
       </ul>
-      {can(role, 'comment.create') && (
+      {showAction(role, 'comment.create') && (
         <form onSubmit={onAdd} className="space-y-2">
           <label className="block text-sm">
             Add a comment

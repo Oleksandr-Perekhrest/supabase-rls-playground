@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { can } from '../lib/permissions'
+import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
 import { inviteLink, useInvites, useMembers, useMyRole, useTeam, useTeamMutations } from './api'
 
@@ -17,7 +17,8 @@ export function TeamSettingsPage() {
   const role = useMyRole(teamId)
   const invites = useInvites(teamId)
   const m = useTeamMutations(teamId)
-  const isOwner = can(role, 'members.manage')
+  const showAction = useShowAction()
+  const isOwner = showAction(role, 'members.manage')
 
   const [name, setName] = useState<string | null>(null)
   const [inviteRole, setInviteRole] = useState<'member' | 'viewer'>('member')
@@ -25,7 +26,7 @@ export function TeamSettingsPage() {
 
   const error =
     team.error ?? members.error ?? invites.error ?? m.renameTeam.error ?? m.deleteTeam.error ??
-    m.setMemberRole.error ?? m.removeMember.error ?? m.createInvite.error ?? m.revokeInvite.error
+    m.setMemberRole.error ?? m.removeMember.error ?? m.leaveTeam.error ?? m.createInvite.error ?? m.revokeInvite.error
 
   function rename(e: FormEvent) {
     e.preventDefault()
@@ -34,7 +35,7 @@ export function TeamSettingsPage() {
 
   function leave() {
     if (!user) return
-    m.removeMember.mutate(user.id, { onSuccess: () => void navigate('/teams') })
+    m.leaveTeam.mutate(user.id, { onSuccess: () => void navigate('/teams') })
   }
 
   function deleteTeam() {
@@ -96,7 +97,7 @@ export function TeamSettingsPage() {
         </ul>
       </section>
 
-      {can(role, 'invites.manage') && (
+      {showAction(role, 'invites.manage') && (
         <section className="space-y-2">
           <h2 className="text-lg font-semibold">Invites</h2>
           <div className="flex items-center gap-2">
@@ -151,7 +152,7 @@ export function TeamSettingsPage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Danger zone</h2>
-        {can(role, 'team.rename') && (
+        {showAction(role, 'team.rename') && (
           <form onSubmit={rename} className="flex items-end gap-2">
             <label className="text-sm">
               Team name
@@ -171,7 +172,7 @@ export function TeamSettingsPage() {
           <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={leave}>
             Leave team
           </button>
-          {can(role, 'team.delete') && (
+          {showAction(role, 'team.delete') && (
             <button
               type="button"
               className="rounded border border-red-300 px-3 py-1.5 text-sm text-red-700"

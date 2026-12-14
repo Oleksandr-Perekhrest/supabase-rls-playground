@@ -148,6 +148,7 @@ export function useBoardMutations(boardId: string) {
   const move = useMutation({
     mutationFn: (v: { cardId: string; columnId: string; position: number }) =>
       moveCard(v.cardId, v.columnId, v.position),
+    meta: { action: 'card.move', boardId },
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: cardsKey })
       const previous = qc.getQueryData<Card[]>(cardsKey)
