@@ -1,13 +1,16 @@
 -- Core schema: enums, tables, indexes, RLS enabled, column privileges.
 -- Policies are added in later migrations; with RLS on and no policy, access is denied by default.
 
+-- Functions created in the future are not executable by API roles unless explicitly granted.
+alter default privileges in schema public revoke execute on functions from anon, authenticated, public;
+
 create type public.team_role as enum ('owner', 'member', 'viewer');
 create type public.profile_kind as enum ('regular', 'demo', 'ghost');
 
 create table public.profiles (
   id uuid primary key references auth.users on delete cascade,
-  display_name text not null,
-  avatar_url text,
+  display_name text not null check (length(display_name) between 1 and 80),
+  avatar_url text check (length(avatar_url) <= 500),
   kind public.profile_kind not null default 'regular',
   demo_key text unique,
   created_at timestamptz not null default now()
@@ -45,7 +48,7 @@ create table public.team_invites (
 create table public.boards (
   id uuid primary key default gen_random_uuid(),
   team_id uuid not null references public.teams on delete cascade,
-  name text not null,
+  name text not null check (length(name) between 1 and 80),
   is_public boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -53,7 +56,7 @@ create table public.boards (
 create table public.columns (
   id uuid primary key default gen_random_uuid(),
   board_id uuid not null references public.boards on delete cascade,
-  name text not null,
+  name text not null check (length(name) between 1 and 80),
   position double precision not null,
   created_at timestamptz not null default now()
 );
@@ -63,7 +66,7 @@ create table public.cards (
   board_id uuid not null references public.boards on delete cascade,
   column_id uuid not null references public.columns on delete cascade,
   title text not null check (length(title) between 1 and 200),
-  description text not null default '',
+  description text not null default '' check (length(description) <= 5000),
   position double precision not null,
   assignee_id uuid references public.profiles on delete set null,
   created_by uuid not null default auth.uid() references public.profiles,

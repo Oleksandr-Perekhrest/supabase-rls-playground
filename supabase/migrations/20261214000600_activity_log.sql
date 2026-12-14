@@ -89,13 +89,22 @@ begin
     raise exception 'action must be at most 64 characters' using errcode = '22001';
   end if;
 
+  -- A null p_details is treated as an empty object; anything else must be a small JSON object.
+  p_details := coalesce(p_details, '{}');
+  if jsonb_typeof(p_details) <> 'object' then
+    raise exception 'details must be a JSON object' using errcode = '22023';
+  end if;
+  if pg_column_size(p_details) > 2048 then
+    raise exception 'details must be at most 2048 bytes' using errcode = '22001';
+  end if;
+
   select b.team_id into v_team_id from public.boards b where b.id = p_board_id;
   if v_team_id is null or not private.is_team_member(v_team_id) then
     raise exception 'not a member of this board''s team' using errcode = '42501';
   end if;
 
   insert into public.activity_log (team_id, board_id, actor_id, action, details, succeeded)
-  values (v_team_id, p_board_id, (select auth.uid()), p_action, coalesce(p_details, '{}'), false)
+  values (v_team_id, p_board_id, (select auth.uid()), p_action, p_details, false)
   returning id into v_id;
 
   return v_id;

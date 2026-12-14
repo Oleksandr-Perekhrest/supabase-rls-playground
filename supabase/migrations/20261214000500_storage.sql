@@ -23,12 +23,16 @@ comment on policy card_attachments_select on storage.objects is 'Team members ca
 create policy card_attachments_insert on storage.objects for insert to authenticated
   with check (
     bucket_id = 'card-attachments'
+    -- Canonical paths only: exactly two folders, each a lowercase hyphenated uuid (so reset cleanup can find them).
+    and array_length(storage.foldername(name), 1) = 2
+    and private.try_uuid((storage.foldername(name))[1])::text = (storage.foldername(name))[1]
+    and private.try_uuid((storage.foldername(name))[2])::text = (storage.foldername(name))[2]
     and private.has_role_at_least(private.try_uuid((storage.foldername(name))[1]), 'member')
     and private.card_in_team(
       private.try_uuid((storage.foldername(name))[2]),
       private.try_uuid((storage.foldername(name))[1]))
   );
-comment on policy card_attachments_insert on storage.objects is 'Owners and members can upload attachments to a card that belongs to the team in the path.';
+comment on policy card_attachments_insert on storage.objects is 'Owners and members can upload attachments to a card that belongs to the team in the path; paths must be exactly {team_uuid}/{card_uuid}/file with canonical lowercase uuids.';
 
 create policy card_attachments_delete on storage.objects for delete to authenticated
   using (

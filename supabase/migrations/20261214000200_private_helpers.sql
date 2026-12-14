@@ -13,10 +13,19 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, display_name, kind, demo_key)
+  -- Fallback chain covers email signups and OAuth providers (GitHub sets full_name/name/user_name).
+  -- Truncated so the profile CHECK constraints can never reject a signup.
+  insert into public.profiles (id, display_name, avatar_url, kind, demo_key)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)),
+    left(coalesce(
+      nullif(new.raw_user_meta_data->>'display_name', ''),
+      nullif(new.raw_user_meta_data->>'full_name', ''),
+      nullif(new.raw_user_meta_data->>'name', ''),
+      nullif(new.raw_user_meta_data->>'user_name', ''),
+      nullif(split_part(new.email, '@', 1), ''),
+      'User'), 80),
+    left(new.raw_user_meta_data->>'avatar_url', 500),
     coalesce((new.raw_app_meta_data->>'kind')::public.profile_kind, 'regular'),
     new.raw_app_meta_data->>'demo_key'
   );

@@ -62,3 +62,7 @@ create policy profiles_update on public.profiles for update to authenticated
   using (id = (select auth.uid()))
   with check (id = (select auth.uid()));
 comment on policy profiles_update on public.profiles is 'You can update only your own profile (display name and avatar only, enforced by column grants).';
+
+-- Anonymous visitors (public boards) may see display names and avatars only, never kind or demo_key.
+revoke select on public.profiles from anon;
+grant select (id, display_name, avatar_url) on public.profiles to anon;
