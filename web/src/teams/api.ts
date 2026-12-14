@@ -81,6 +81,7 @@ export function useInvites(teamId: string) {
         .select('id, token, role, expires_at')
         .eq('team_id', teamId)
         .is('used_at', null)
+        .gt('expires_at', new Date().toISOString())
         .order('created_at')
       if (error) throw error
       return data
