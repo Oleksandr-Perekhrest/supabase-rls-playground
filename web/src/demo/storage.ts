@@ -21,4 +21,11 @@ export function leaveDemoTab(): void {
   sessionStorage.removeItem(DEMO_TAB_KEY)
   sessionStorage.removeItem(DEMO_HANDOFF_KEY)
   sessionStorage.removeItem(FORBIDDEN_KEY)
+  // The demo session itself (auth-js keys under the sb-demo-<tab id> storageKey): don't leave tokens behind.
+  const stale: string[] = []
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const key = sessionStorage.key(i)
+    if (key?.startsWith('sb-demo-')) stale.push(key)
+  }
+  for (const key of stale) sessionStorage.removeItem(key)
 }

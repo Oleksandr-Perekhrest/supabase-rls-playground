@@ -32,7 +32,11 @@ export function describeActivity(
   columnName: (id: string) => string | undefined,
 ): string {
   const { action, details } = entry
-  if (!entry.succeeded) return `${actorName} tried to ${DENIED_PHRASES[action] ?? action} — denied by RLS`
+  if (!entry.succeeded) {
+    // Own keys only: any team member can log an arbitrary action name (e.g. 'constructor').
+    const phrase = Object.hasOwn(DENIED_PHRASES, action) ? DENIED_PHRASES[action] : action
+    return `${actorName} tried to ${phrase} — denied by RLS`
+  }
   switch (action) {
     case 'cards.insert':
       return `${actorName} created card "${str(details.title)}"`

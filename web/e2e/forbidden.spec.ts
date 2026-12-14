@@ -129,7 +129,7 @@ test('forbidden mode does not leak from a demo tab into a regular account', asyn
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('menuitem', { name: 'Log out' }).click()
   await page.waitForURL((u) => u.pathname === '/')
-  // M4: a regular signup in this (former demo) tab must not stay tab-scoped.
+  // Logging out already left demo mode; the no-logout path is covered by 'signing up from a demo tab'.
   await signUp(page, 'Viewer Leak')
   expect(await page.evaluate(() => sessionStorage.getItem('demo-tab-id'))).toBeNull()
   await inviteAndJoin(owner, teamId, 'viewer', page)

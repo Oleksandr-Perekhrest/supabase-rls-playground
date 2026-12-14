@@ -45,6 +45,15 @@ describe('describeActivity', () => {
     )
   })
 
+  it('never resolves a denied action through the prototype chain', () => {
+    expect(describeActivity({ action: 'constructor', details: {}, succeeded: false }, 'Bob', col)).toBe(
+      'Bob tried to constructor — denied by RLS',
+    )
+    expect(describeActivity({ action: '__proto__', details: {}, succeeded: false }, 'Bob', col)).toBe(
+      'Bob tried to __proto__ — denied by RLS',
+    )
+  })
+
   it('handles denied, unknown and orphaned entries', () => {
     expect(describeActivity({ action: 'cards.move', details: {}, succeeded: false }, 'Olena', col)).toBe(
       'Olena tried to cards.move — denied by RLS',

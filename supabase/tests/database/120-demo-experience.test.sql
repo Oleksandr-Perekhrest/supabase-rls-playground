@@ -25,7 +25,9 @@ select set_config('request.jwt.claims', jsonb_build_object('sub', (select id fro
 set local role authenticated;
 select throws_ok($$ update boards set is_public = false where name = 'Public Roadmap' $$, 'P0001',
   'demo_guard: board visibility is locked in the shared demo', 'demo owner cannot unpublish the demo board');
-select lives_ok($$ update boards set name = name where name = 'Public Roadmap' $$, 'demo owner can still rename');
+-- count the updated rows: a plain lives_ok would also pass if RLS silently filtered the row
+with u as (update boards set name = name where name = 'Public Roadmap' returning 1)
+select is((select count(*)::int from u), 1, 'demo owner can still rename');
 select throws_ok($$ insert into boards (team_id, name, is_public) select id, 'Sneaky', true from teams where name = 'Acme Demo Team' $$, 'P0001',
   'demo_guard: board visibility is locked in the shared demo', 'demo owner cannot insert a public board');
 select lives_ok($$ insert into boards (team_id, name, is_public) select id, 'Quiet', false from teams where name = 'Acme Demo Team' $$,

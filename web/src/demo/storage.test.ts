@@ -34,12 +34,20 @@ describe('authStorageOptions', () => {
 
 describe('demo tab state', () => {
   it('leaveDemoTab removes both keys and isDemoTab follows', () => {
-    const s = fakeStorage({ [DEMO_TAB_KEY]: 't1', [DEMO_HANDOFF_KEY]: '{}', other: 'x' })
+    const s = fakeStorage({
+      [DEMO_TAB_KEY]: 't1',
+      [DEMO_HANDOFF_KEY]: '{}',
+      'sb-demo-t1': '{"access_token":"a"}',
+      'sb-demo-t1-user': '{}',
+      other: 'x',
+    })
     vi.stubGlobal('sessionStorage', s)
     expect(isDemoTab()).toBe(true)
     leaveDemoTab()
     expect(s.getItem(DEMO_TAB_KEY)).toBeNull()
     expect(s.getItem(DEMO_HANDOFF_KEY)).toBeNull()
+    expect(s.getItem('sb-demo-t1')).toBeNull()
+    expect(s.getItem('sb-demo-t1-user')).toBeNull()
     expect(s.getItem('other')).toBe('x')
     expect(isDemoTab()).toBe(false)
   })
