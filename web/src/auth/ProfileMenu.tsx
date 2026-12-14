@@ -64,7 +64,7 @@ export function ProfileMenu() {
             type="button"
             role="menuitem"
             className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-            onClick={() => void supabase.auth.signOut()}
+            onClick={() => void supabase.auth.signOut({ scope: 'local' })}
           >
             Log out
           </button>

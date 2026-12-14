@@ -1,6 +1,7 @@
 // The only Supabase client in the app. Uses the anon key: every authorization decision is
 // made by Postgres RLS. Never import this from unit-tested lib modules (it throws without env).
 import { createClient } from '@supabase/supabase-js'
+import { authStorageOptions } from '../demo/storage'
 import type { Database } from './database.types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -21,5 +22,6 @@ export const supabase = createClient<Database>(url, anonKey, {
     detectSessionInUrl: true,
     persistSession: true,
     autoRefreshToken: true,
+    ...authStorageOptions(typeof sessionStorage === 'undefined' ? null : sessionStorage),
   },
 })
