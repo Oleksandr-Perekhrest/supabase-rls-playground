@@ -8,6 +8,7 @@ import { can } from '../lib/permissions'
 import { positionForDrop } from '../lib/position'
 import { useMembers, useMyRole } from '../teams/api'
 import { deleteCard, updateCard } from './api'
+import { Attachments } from './Attachments'
 import { Comments } from './Comments'
 
 type Props = { board: Board; cardId: string; onClose: () => void }
@@ -172,6 +173,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
           <CloseButton onClose={onClose} />
         </div>
       </form>
+      <Attachments cardId={card.id} teamId={board.team_id} role={role} />
       <Comments cardId={card.id} teamId={board.team_id} role={role} />
     </Shell>
   )
