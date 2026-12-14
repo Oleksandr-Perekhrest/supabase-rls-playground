@@ -161,3 +161,30 @@ export function useBoardMutations(boardId: string) {
 
   return { move }
 }
+
+export type ActivityRow = {
+  id: string
+  actor_id: string | null
+  action: string
+  details: Record<string, unknown>
+  succeeded: boolean
+  created_at: string
+}
+
+// Board feed only: team-level events (team_members.*) have a null board_id in log_activity,
+// so they do not appear here. Plan 3 can add a team-level feed using describeActivity.
+export function useActivity(boardId: string) {
+  return useQuery({
+    queryKey: ['activity', boardId],
+    queryFn: async (): Promise<ActivityRow[]> => {
+      const { data, error } = await supabase
+        .from('activity_log')
+        .select('id, actor_id, action, details, succeeded, created_at')
+        .eq('board_id', boardId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (error) throw error
+      return data.map((r) => ({ ...r, details: (r.details ?? {}) as Record<string, unknown> }))
+    },
+  })
+}

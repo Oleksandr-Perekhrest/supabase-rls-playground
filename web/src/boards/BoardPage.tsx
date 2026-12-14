@@ -27,8 +27,10 @@ import {
   useColumns,
   type Board,
 } from './api'
+import { ActivityFeed } from './ActivityFeed'
 import { ColumnView } from './ColumnView'
 import { cardsInColumn, planMove } from './moves'
+import { useBoardRealtime } from './useBoardRealtime'
 
 // Prefer the card under the pointer, then the column, so empty columns are valid drop targets.
 const collision: CollisionDetection = (args) => {
@@ -56,6 +58,7 @@ function BoardView({ board }: { board: Board }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
+  useBoardRealtime(board.id)
   const members = useMembers(board.team_id)
   const memberNames = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
   const openCardId = searchParams.get('card')
@@ -234,8 +237,9 @@ function BoardView({ board }: { board: Board }) {
         </div>
       )}
       <ErrorBanner error={rename.error ?? remove.error ?? columns.error ?? cards.error ?? move.error} />
+      <div className="flex items-start gap-4">
       <DndContext sensors={sensors} collisionDetection={collision} onDragEnd={onDragEnd}>
-        <div className="flex items-start gap-4 overflow-x-auto pb-4">
+        <div className="flex min-w-0 flex-1 items-start gap-4 overflow-x-auto pb-4">
           {columns.data?.map((column) => (
             <ColumnView
               key={column.id}
@@ -287,6 +291,8 @@ function BoardView({ board }: { board: Board }) {
             ))}
         </div>
       </DndContext>
+      <ActivityFeed boardId={board.id} teamId={board.team_id} />
+      </div>
       {openCardId && (
         <CardDialog
           key={openCardId}

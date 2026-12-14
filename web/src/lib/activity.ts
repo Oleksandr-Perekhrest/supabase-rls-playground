@@ -1,0 +1,39 @@
+export interface ActivityEntry {
+  action: string
+  details: Record<string, unknown>
+  succeeded: boolean
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+export function describeActivity(
+  entry: ActivityEntry,
+  actorName: string,
+  columnName: (id: string) => string | undefined,
+): string {
+  const { action, details } = entry
+  if (!entry.succeeded) return `${actorName} tried to ${action} — denied by RLS`
+  switch (action) {
+    case 'cards.insert':
+      return `${actorName} created card "${str(details.title)}"`
+    case 'cards.update':
+      return `${actorName} edited card "${str(details.title)}"`
+    case 'cards.delete':
+      return `${actorName} deleted card "${str(details.title)}"`
+    case 'cards.move': {
+      const from = columnName(str(details.from_column)) ?? 'a deleted column'
+      const to = columnName(str(details.to_column)) ?? 'a deleted column'
+      return `${actorName} moved "${str(details.title)}" from ${from} to ${to}`
+    }
+    case 'columns.insert':
+      return `${actorName} added column "${str(details.name)}"`
+    case 'card_comments.insert':
+      return `${actorName} commented: "${str(details.body)}"`
+    case 'team_members.insert':
+      return `${actorName} joined the team as ${str(details.role)}`
+    default:
+      return `${actorName}: ${action}`
+  }
+}
