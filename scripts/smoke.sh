@@ -20,7 +20,7 @@ fail() { echo "FAIL $1: $2"; failed=1; }
 
 # Runs curl, stores the body and headers in temp files, prints the HTTP status ("000" on error).
 req() {
-  curl -sS --max-time 30 -o "$body" -D "$headers" -w '%{http_code}' "$@" 2>/dev/null || true
+  curl -sS --max-time 30 -o "$body" -D "$headers" -w '%{http_code}' "$@" || true
 }
 
 check_page() {

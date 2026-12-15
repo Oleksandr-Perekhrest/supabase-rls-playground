@@ -25,7 +25,7 @@ with Terraform), and everything stays on free tiers.
 - **Realtime**: Postgres Changes on cards, columns, comments and the activity feed
   ([`20261214001000_realtime.sql`](supabase/migrations/20261214001000_realtime.sql),
   [`web/src/boards/useBoardRealtime.ts`](web/src/boards/useBoardRealtime.ts)). Realtime applies RLS, so
-  Eve never receives Acme's events.
+  Eve never receives events from Acme's private boards.
 - **Storage**: a private `card-attachments` bucket with team- and role-scoped policies
   ([`20261214000500_storage.sql`](supabase/migrations/20261214000500_storage.sql),
   [`web/src/cards/attachmentsApi.ts`](web/src/cards/attachmentsApi.ts)).
@@ -129,8 +129,9 @@ This table is generated from the `pg_policy` comments in the database
 
 A few rules are triggers, not policies. RLS judges one row at a time against the current user; it
 can't compare a row's old and new values column by column, can't reason about the other rows of a
-team, and doesn't govern writes made by Supabase's own services. Each trigger raises a named error,
-and the RLS panel labels it "not RLS".
+team, and doesn't govern writes made by Supabase's own services. The table guards below raise
+a named error, and the RLS panel labels it "not RLS". The demo credential lock fails inside the Auth
+API instead, which the app never calls, so it never reaches the panel.
 
 - **Demo guard** (`demo_guard:`, [`20261214000700_demo.sql`](supabase/migrations/20261214000700_demo.sql)):
   on `is_demo` teams nobody can delete the team or its boards, change membership or roles, or create
@@ -239,20 +240,24 @@ Everything below stays on free tiers.
 
 1. **AWS account** (Free plan). Upgrade to the Paid plan before the 6-month Free plan closes, or the
    account is closed; steady-state cost is cents per month.
-2. **Supabase project** (free). The migrations enable `pg_cron` and `pg_net` themselves. In the
+2. **Terraform**: bootstrap the state bucket and run `terraform apply` once locally, following
+   [`infra/README.md`](infra/README.md). Set `github_repo` to your own `<owner>/<repo>`: it
+   defaults to this repository, and the deploy role trusts only that repo's `main`.
+3. **Supabase project** (free). The migrations enable `pg_cron` and `pg_net` themselves. In the
    dashboard:
-   - Auth → URL configuration: Site URL and redirect URLs = your CloudFront URL.
+   - Auth → URL configuration: Site URL and redirect URLs = your CloudFront URL (the
+     `site_url` output of the Terraform step).
    - Auth → Sign In / Providers → Email: **"Confirm email" off** (email delivery is a non-goal, and
      the built-in SMTP only mails team members); **"Secure password change" on**.
    - MFA off (a visitor could otherwise enroll a factor on a shared demo account).
    - Raise the sign-in rate limit: every demo login comes from the Edge Function's IPs.
    - Optional: require the current password to change it (`require_current_password`), if offered.
-3. **GitHub OAuth app** for Supabase Auth, with callback URL
+4. **GitHub OAuth app** for Supabase Auth, with callback URL
    `https://<ref>.supabase.co/auth/v1/callback`; put its client id and secret into the GitHub
    provider in the Supabase dashboard.
-4. **Function secrets and Vault.** Export the values first: `secrets set` also pushes
+5. **Function secrets and Vault.** Run `supabase login` once, then export the values first (`secrets set` also pushes
    `edge_runtime.secrets` from [`supabase/config.jsonc`](supabase/config.jsonc), which are
-   `env(...)` references.
+   `env(...)` references).
 
    ```sh
    export DEMO_PASSWORD=… CRON_SECRET=…
@@ -266,8 +271,6 @@ Everything below stays on free tiers.
    select vault.create_secret('<CRON_SECRET>', 'cron_secret');
    ```
 
-5. **Terraform**: bootstrap the state bucket and run `terraform apply` once locally, following
-   [`infra/README.md`](infra/README.md).
 6. **GitHub Actions** (Settings → Secrets and variables → Actions):
    - Variables: `AWS_REGION`, `AWS_ROLE_ARN`, `S3_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`,
      `SITE_URL`, `SUPABASE_PROJECT_REF`.
@@ -276,7 +279,9 @@ Everything below stays on free tiers.
    No AWS keys: the Deploy workflow assumes the Terraform-created role via OIDC, and only from `main`.
 7. **Branch protection** on `main`, requiring exactly these checks:
    `Lint, typecheck, unit tests, build`, `Integration and E2E tests (local Supabase)`,
-   `pgTAP RLS tests`, `functions`, `workflows`. Not the Infra workflow's Terraform check: `infra.yml`
+   `pgTAP RLS tests`, `functions`, `workflows`. Also enable "Require branches to be up to date
+   before merging": Deploy doesn't re-run the tests and runs alongside the web workflow on push to
+   `main`. Not the Infra workflow's Terraform check: `infra.yml`
    only runs when `infra/**` changes and would block unrelated PRs.
 8. **First deploy**: push to `main` (or run Deploy manually on `main`). Then provision the demo
    accounts once:

@@ -34,8 +34,13 @@ aws s3api put-bucket-encryption --bucket "$BUCKET" \
 cd infra
 cp backend.hcl.example backend.hcl   # put your account id into the bucket name
 terraform init -backend-config=backend.hcl
-terraform apply -var budget_email=you@example.com
+terraform apply -var budget_email=you@example.com -var github_repo=<owner>/<repo>
 ```
+
+`github_repo` defaults to this repository; set it to yours or the deploy role will not trust your
+workflow. If the account already has a GitHub OIDC provider
+(`token.actions.githubusercontent.com`), apply fails with `EntityAlreadyExists`: run
+`terraform import aws_iam_openid_connect_provider.github <provider-arn>` and apply again.
 
 ## 3. Wire the outputs into GitHub
 
@@ -51,4 +56,4 @@ Settings -> Secrets and variables -> Actions -> **Variables**:
 
 ## 4. Confirm the budget email
 
-AWS Budgets sends no alerts until you open the subscription email and confirm it.
+If AWS sends a confirmation email for the budget alert, confirm it.
