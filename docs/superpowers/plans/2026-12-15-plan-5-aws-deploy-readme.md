@@ -35,7 +35,8 @@
 2. **A visitor deep-links or reloads on `/teams/…` or `/public/boards/…`.** Expected: the SPA loads (S3 returns 403 for a missing key through OAC; CloudFront maps 403 and 404 to `/index.html` with 200). Tested in Task 1 (Terraform test) and Task 3 (smoke script checks a deep link).
 3. **Someone opens the S3 bucket URL directly.** Expected: access denied; only this distribution can read objects. Tested in Task 1 (public access block, policy principal and `AWS:SourceArn` condition).
 4. **A push to `main` before go-live, or in a fork without variables.** Expected: deploy jobs skip, the run is green, nothing fails daily. Tested in Task 3 (job `if:` on `vars.*`, checked by actionlint and by a dry reading of the run on the PR).
-5. **A returning visitor's open tab after a deploy.** Expected: old hashed chunks still load (not deleted), and the new `index.html` is fetched because it is `no-cache`. Tested in Task 3 (the sync commands are asserted by `scripts/deploy-web.sh` dry-run output in its test).
+5. **A manual `workflow_dispatch` from a feature branch.** Expected: both deploy jobs skip (`github.ref` guard), so no unreviewed migration reaches the hosted database. AWS would refuse anyway, but Supabase credentials are repo-wide. Tested in Task 3 (job `if:` reviewed with actionlint).
+6. **A returning visitor's open tab after a deploy.** Expected: old hashed chunks still load (not deleted), and the new `index.html` is fetched because it is `no-cache`. Tested in Task 3 (the sync commands are asserted by `scripts/deploy-web.sh` dry-run output in its test).
 
 ---
 
@@ -85,23 +86,54 @@ README.md                                    rewritten
 - Distribution: `enabled = true`, `is_ipv6_enabled = true`, `http_version = "http2and3"`, `default_root_object = "index.html"`, `price_class = "PriceClass_100"`, origin = bucket regional domain with the OAC id, default cache behavior `viewer_protocol_policy = "redirect-to-https"`, `GET/HEAD` (+`OPTIONS` allowed), `compress = true`, managed cache policy `CachingOptimized` (`658327ea-f89d-4fab-a63d-7e88639e58f6`), managed response headers policy `SecurityHeadersPolicy` (`67f7725c-6f97-4210-82d7-5512b31e9d03`); `custom_error_response` for `403` and `404` → `response_code = 200`, `response_page_path = "/index.html"`, `error_caching_min_ttl = 0`; `restrictions { geo_restriction { restriction_type = "none" } }`; `viewer_certificate { cloudfront_default_certificate = true }`.
 - Bucket policy (`jsonencode`): one statement, `Effect = "Allow"`, `Principal = { Service = "cloudfront.amazonaws.com" }`, `Action = "s3:GetObject"`, `Resource = "${aws_s3_bucket.site.arn}/*"`, `Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }`.
 - Outputs: `site_bucket`, `distribution_id`, `site_url` (`"https://${aws_cloudfront_distribution.site.domain_name}"`).
-- Local tool: `docker run --rm -v "$PWD/infra:/infra" -w /infra hashicorp/terraform:1.17 <args>` (call it `tf` below).
+- Local tool: `docker run --rm -v "$PWD/infra:/infra" -w /infra hashicorp/terraform:1.17 <args>`, run from the repo root. Below, `tf <args>` is shorthand for exactly that command; each shell call is fresh, so write it out (or define `tf() { docker run …; }` in the same command). N3: after `init`, run `tf providers lock -platform=linux_amd64 -platform=darwin_arm64` so the committed lock file works for CI and the owner's Mac.
 - `infra.yml`: `on: pull_request` and `push: branches [main]`, both with `paths: [infra/**, .github/workflows/infra.yml]`; `permissions: contents: read`; concurrency like `web.yml`; one job `terraform` (`timeout-minutes: 10`, `working-directory: infra`): `hashicorp/setup-terraform@v3` with `terraform_version: 1.17.x`, then `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate`, `terraform test`.
 
-- [ ] **Step 1: Write the failing test** `infra/tests/site.tftest.hcl`: `mock_provider "aws" {}`, `variables { budget_email = "owner@example.com" }`, one `run "site"` with `command = apply` (safe: the provider is mocked) and these assertions:
+- [ ] **Step 1: Write the failing test** `infra/tests/site.tftest.hcl` exactly as below (multi-line `assert` blocks are required by HCL; `command = apply` is safe because the provider is mocked; a prototype of this test passed against AWS provider 6.75.0):
 
 ```hcl
-assert { condition = alltrue([aws_s3_bucket_public_access_block.site.block_public_acls, aws_s3_bucket_public_access_block.site.block_public_policy, aws_s3_bucket_public_access_block.site.ignore_public_acls, aws_s3_bucket_public_access_block.site.restrict_public_buckets]) error_message = "bucket must block all public access" }
-assert { condition = aws_cloudfront_distribution.site.default_root_object == "index.html" error_message = "root object" }
-assert { condition = length(aws_cloudfront_distribution.site.custom_error_response) == 2 && alltrue([for r in aws_cloudfront_distribution.site.custom_error_response : contains([403, 404], r.error_code) && r.response_code == 200 && r.response_page_path == "/index.html"]) error_message = "SPA fallback for 403 and 404" }
-assert { condition = one(aws_cloudfront_distribution.site.default_cache_behavior).viewer_protocol_policy == "redirect-to-https" error_message = "https only" }
-assert { condition = aws_cloudfront_distribution.site.price_class == "PriceClass_100" error_message = "cheapest price class" }
-assert { condition = one(aws_cloudfront_distribution.site.origin).origin_access_control_id == aws_cloudfront_origin_access_control.site.id error_message = "origin uses OAC" }
-assert { condition = jsondecode(aws_s3_bucket_policy.site.policy).Statement[0].Principal.Service == "cloudfront.amazonaws.com" error_message = "only CloudFront reads" }
-assert { condition = jsondecode(aws_s3_bucket_policy.site.policy).Statement[0].Condition.StringEquals["AWS:SourceArn"] == aws_cloudfront_distribution.site.arn error_message = "only this distribution" }
-assert { condition = startswith(output.site_url, "https://") error_message = "site_url is https" }
+mock_provider "aws" {}
+variables { budget_email = "owner@example.com" }
+run "site" {
+  command = apply
+  assert {
+    condition = alltrue([aws_s3_bucket_public_access_block.site.block_public_acls, aws_s3_bucket_public_access_block.site.block_public_policy, aws_s3_bucket_public_access_block.site.ignore_public_acls, aws_s3_bucket_public_access_block.site.restrict_public_buckets])
+    error_message = "bucket must block all public access"
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.site.default_root_object == "index.html"
+    error_message = "root object"
+  }
+  assert {
+    condition     = length(aws_cloudfront_distribution.site.custom_error_response) == 2 && alltrue([for r in aws_cloudfront_distribution.site.custom_error_response : contains([403, 404], r.error_code) && r.response_code == 200 && r.response_page_path == "/index.html"])
+    error_message = "SPA fallback for 403 and 404"
+  }
+  assert {
+    condition     = one(aws_cloudfront_distribution.site.default_cache_behavior).viewer_protocol_policy == "redirect-to-https"
+    error_message = "https only"
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.site.price_class == "PriceClass_100"
+    error_message = "cheapest price class"
+  }
+  assert {
+    condition     = one(aws_cloudfront_distribution.site.origin).origin_access_control_id == aws_cloudfront_origin_access_control.site.id
+    error_message = "origin uses OAC"
+  }
+  assert {
+    condition     = jsondecode(aws_s3_bucket_policy.site.policy).Statement[0].Principal.Service == "cloudfront.amazonaws.com"
+    error_message = "only CloudFront reads"
+  }
+  assert {
+    condition     = jsondecode(aws_s3_bucket_policy.site.policy).Statement[0].Condition.StringEquals["AWS:SourceArn"] == aws_cloudfront_distribution.site.arn
+    error_message = "only this distribution"
+  }
+  assert {
+    condition     = startswith(output.site_url, "https://")
+    error_message = "site_url is https"
+  }
+}
 ```
-  If a block is a set, `one()` may need to become `tolist(...)[0]`; adjust and keep the meaning.
 - [ ] **Step 2: Run and see it fail**: `tf init -backend=false && tf test`. Expected: errors because the resources don't exist yet.
 - [ ] **Step 3: Implement** the files above and the `.gitignore` entries (`infra/.terraform/`, `*.tfstate`, `*.tfstate.*`, `infra/backend.hcl`, `*.tfvars`). `backend.hcl.example` holds `bucket = "supabase-rls-playground-tfstate-<account-id>"` and `region = "eu-central-1"` with a comment pointing at `infra/README.md` (Task 2 writes it).
 - [ ] **Step 4: Verify**: `tf fmt -check -recursive && tf init -backend=false && tf validate && tf test`, and `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 .github/workflows/infra.yml`. Expected: `Success! The configuration is valid.`, `1 passed, 0 failed`, actionlint prints nothing.
@@ -118,37 +150,72 @@ assert { condition = startswith(output.site_url, "https://") error_message = "si
 **Interfaces:**
 - Consumes Task 1: `aws_s3_bucket.site`, `aws_cloudfront_distribution.site`, `var.github_repo`, `var.budget_email`, `var.budget_limit_usd`.
 - `aws_budgets_budget.monthly`: `name = "${var.project}-monthly"`, `budget_type = "COST"`, `limit_amount = var.budget_limit_usd`, `limit_unit = "USD"`, `time_unit = "MONTHLY"`; two `notification` blocks to `subscriber_email_addresses = [var.budget_email]`: `ACTUAL` `GREATER_THAN` `100` `PERCENTAGE`, and `FORECASTED` `GREATER_THAN` `100` `PERCENTAGE`.
-- `aws_iam_openid_connect_provider.github`: `url = "https://token.actions.githubusercontent.com"`, `client_id_list = ["sts.amazonaws.com"]` (no thumbprint: AWS no longer uses it for this provider; add `thumbprint_list` only if `validate` requires it with provider 6.x).
+- `aws_iam_openid_connect_provider.github`: `url = "https://token.actions.githubusercontent.com"`, `client_id_list = ["sts.amazonaws.com"]` (no `thumbprint_list`: not required by provider 6.x, checked).
 - `aws_iam_role.deploy`: `name = "${var.project}-deploy"`, `max_session_duration = 3600`, trust (`jsonencode`): `Action = "sts:AssumeRoleWithWebIdentity"`, `Principal = { Federated = aws_iam_openid_connect_provider.github.arn }`, `Condition = { StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com", "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:ref:refs/heads/main" } }`.
 - `aws_iam_role_policy.deploy` (`name = "deploy-site"`, `jsonencode`), exactly three statements with `Sid`s `ListSite`, `WriteSite`, `InvalidateSite` and the actions/resources from Global Constraints.
 - Outputs added: `deploy_role_arn`.
 - `infra/README.md` (the runbook, ≤ 60 lines): prerequisites (`brew install terraform awscli`, an IAM Identity Center or admin user for the one-time local apply), the state-bucket bootstrap as exact AWS CLI commands (`aws s3api create-bucket` with `LocationConstraint`, `put-bucket-versioning Enabled`, `put-public-access-block` all true, `put-bucket-encryption AES256`), `cp backend.hcl.example backend.hcl`, `terraform init -backend-config=backend.hcl`, `terraform apply -var budget_email=...`, then how each output maps to a GitHub variable (`site_bucket`→`S3_BUCKET`, `distribution_id`→`CLOUDFRONT_DISTRIBUTION_ID`, `site_url`→`SITE_URL`, `deploy_role_arn`→`AWS_ROLE_ARN`, region→`AWS_REGION`), and the AWS Budgets email confirmation.
 
-- [ ] **Step 1: Write the failing tests** (both with `mock_provider "aws" {}` and `variables { budget_email = "owner@example.com" }`, `command = apply`):
+- [ ] **Step 1: Write the failing tests** exactly as below (run names may use only letters, digits, `_` and `-`):
 
 ```hcl
-# github_oidc.tftest.hcl
-run "deploy role" {
-  assert { condition = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com" error_message = "GitHub OIDC url" }
-  assert { condition = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:Oleksandr-Perekhrest/supabase-rls-playground:ref:refs/heads/main" error_message = "trust pinned to main of this repo" }
-  assert { condition = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" error_message = "audience" }
-  assert { condition = length(jsondecode(aws_iam_role_policy.deploy.policy).Statement) == 3 error_message = "three statements" }
-  assert { condition = alltrue([for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : !contains(flatten([s.Resource]), "*")]) error_message = "no wildcard resources" }
-  assert { condition = [for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "InvalidateSite"][0].Resource == aws_cloudfront_distribution.site.arn error_message = "invalidate only this distribution" }
-  assert { condition = sort(flatten([[for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "WriteSite"][0].Action])) == ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"] error_message = "object actions" }
+# infra/tests/github_oidc.tftest.hcl
+mock_provider "aws" {}
+variables { budget_email = "owner@example.com" }
+run "deploy_role" {
+  command = apply
+  assert {
+    condition     = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com"
+    error_message = "GitHub OIDC url"
+  }
+  assert {
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:Oleksandr-Perekhrest/supabase-rls-playground:ref:refs/heads/main"
+    error_message = "trust pinned to main of this repo"
+  }
+  assert {
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"
+    error_message = "audience"
+  }
+  assert {
+    condition     = length(jsondecode(aws_iam_role_policy.deploy.policy).Statement) == 3
+    error_message = "three statements"
+  }
+  assert {
+    condition     = alltrue([for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : !contains(flatten([s.Resource]), "*")])
+    error_message = "no wildcard resources"
+  }
+  assert {
+    condition     = [for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "InvalidateSite"][0].Resource == aws_cloudfront_distribution.site.arn
+    error_message = "invalidate only this distribution"
+  }
+  assert {
+    condition     = sort(flatten([[for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "WriteSite"][0].Action])) == tolist(["s3:DeleteObject", "s3:GetObject", "s3:PutObject"])
+    error_message = "object actions"
+  }
 }
-# budget.tftest.hcl
+```
+
+```hcl
+# infra/tests/budget.tftest.hcl
+mock_provider "aws" {}
+variables { budget_email = "owner@example.com" }
 run "budget" {
-  assert { condition = aws_budgets_budget.monthly.limit_amount == "1" && aws_budgets_budget.monthly.time_unit == "MONTHLY" && aws_budgets_budget.monthly.budget_type == "COST" error_message = "$1 monthly cost budget" }
-  assert { condition = alltrue([for n in aws_budgets_budget.monthly.notification : n.subscriber_email_addresses == toset(["owner@example.com"])]) error_message = "alerts go to the owner" }
+  command = apply
+  assert {
+    condition     = aws_budgets_budget.monthly.limit_amount == "1" && aws_budgets_budget.monthly.time_unit == "MONTHLY" && aws_budgets_budget.monthly.budget_type == "COST"
+    error_message = "$1 monthly cost budget"
+  }
+  assert {
+    condition     = alltrue([for n in aws_budgets_budget.monthly.notification : n.subscriber_email_addresses == toset(["owner@example.com"])])
+    error_message = "alerts go to the owner"
+  }
 }
-run "rejects a bad email" {
+run "rejects_bad_email" {
   command = plan
   variables { budget_email = "not-an-email" }
   expect_failures = [var.budget_email]
 }
 ```
-  (Adjust `toset`/list comparisons to the provider's attribute types if `validate` says so; keep the meaning.)
 - [ ] **Step 2: Run and see it fail**: `tf test`. Expected: the new runs fail (undeclared resources); `site` still passes.
 - [ ] **Step 3: Implement** the two files, the output and `infra/README.md`.
 - [ ] **Step 4: Verify**: `tf fmt -check -recursive && tf validate && tf test`. Expected: all runs pass (`4 passed, 0 failed`).
@@ -167,23 +234,23 @@ run "rejects a bad email" {
   1. `aws s3 sync <dist>/assets s3://$S3_BUCKET/assets --cache-control "public, max-age=31536000, immutable"`
   2. `aws s3 sync <dist> s3://$S3_BUCKET --exclude "assets/*" --delete --cache-control "no-cache"`
   3. `aws cloudfront create-invalidation --distribution-id $CLOUDFRONT_DISTRIBUTION_ID --paths "/*"`
-  With `DRY_RUN=1` it prints each command (one per line, prefixed `+ `) instead of running it.
+  With `DRY_RUN=1` it prints each command (one per line, prefixed `+ `) instead of running it, and does not require `<dist-dir>` to exist (so the CI step can run before `npm run build`).
 - `scripts/deploy-web.test.sh`: runs `DRY_RUN=1 S3_BUCKET=b CLOUDFRONT_DISTRIBUTION_ID=D ./scripts/deploy-web.sh web/dist` and asserts with `grep -F` that the three commands appear in order with those exact flags, that no line syncs `assets` with `--delete`, and that unset `S3_BUCKET` exits non-zero. Prints `deploy-web tests ok`.
 - `scripts/smoke.sh`: env `SITE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` (strip a trailing `/` from both URLs). Each check prints `ok <name>` or `FAIL <name>: <detail>` and the script exits 1 if any failed:
   - `site`: `GET $SITE_URL/` → 200 and the body contains `<div id="root">`.
   - `spa-fallback`: `GET $SITE_URL/teams/00000000-0000-0000-0000-000000000000` → 200 and contains `<div id="root">`.
   - `public-board`: `POST $SUPABASE_URL/rest/v1/rpc/demo_public_board_id` (apikey) → 200 and a quoted uuid (proves demo data exists).
-  - `demo-login`: `POST $SUPABASE_URL/functions/v1/demo-login` `{"user":"alice"}` → 200 and the body contains `"access_token"`. Never print the body.
-  - `accept-invite-cors`: `OPTIONS $SUPABASE_URL/functions/v1/accept-invite` with `Origin: $SITE_URL` and `Access-Control-Request-Method: POST` → 200 or 204 (Plan 2 deferred: the handler's own CORS branch, checkable only hosted).
+  - `demo-login`: `POST $SUPABASE_URL/functions/v1/demo-login` with `apikey` and `Content-Type: application/json` headers (as supabase-js sends) and `{"user":"alice"}` → 200 and the body contains `"access_token"`. Never print the body.
+  - `accept-invite-cors`: `OPTIONS $SUPABASE_URL/functions/v1/accept-invite` with `Origin: $SITE_URL` and `Access-Control-Request-Method: POST` → 200 or 204 **and** an `Access-Control-Allow-Origin` response header (Plan 2 deferred: the handler's own CORS branch, checkable only hosted; a gateway 401 to the preflight would break the real app).
   - `cron-guard`: `POST $SUPABASE_URL/functions/v1/ghost-tick` without `x-cron-secret` → 401.
-- `scripts/check-functions.sh`: for each `supabase/functions/*/index.ts` except `_shared`, `deno check --config supabase/functions/<fn>/deno.json supabase/functions/<fn>/index.ts`; exits non-zero on the first failure. Local run: `docker run --rm -v "$PWD:/app" -w /app denoland/deno:2.9.9 bash scripts/check-functions.sh`.
+- `scripts/check-functions.sh`: for each `supabase/functions/*/index.ts` except `_shared`, `deno check --no-lock --config supabase/functions/<fn>/deno.json supabase/functions/<fn>/index.ts` (`--no-lock`: otherwise deno writes a v5 `deno.lock` into each function directory); exits non-zero on the first failure. Local run: `docker run --rm -v "$PWD:/app" -w /app denoland/deno:2.9.9 bash scripts/check-functions.sh`.
 - `deploy.yml`: `name: Deploy`; `on: push: branches [main]` and `workflow_dispatch` (never `pull_request`); `concurrency: { group: deploy, cancel-in-progress: false }`; top-level `permissions: contents: read`.
-  - Job `supabase` (`if: vars.SUPABASE_PROJECT_REF != ''`, `timeout-minutes: 15`): checkout, `supabase/setup-cli@v1` 3.6.0, env `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` from secrets; `supabase db push --remote="${{ vars.SUPABASE_PROJECT_REF }}" -p "$SUPABASE_DB_PASSWORD" --skip-vault --yes`; `supabase functions deploy --remote="${{ vars.SUPABASE_PROJECT_REF }}" --use-api --yes`.
-  - Job `web` (`needs: supabase`, `if: vars.AWS_ROLE_ARN != ''`, `timeout-minutes: 15`, `permissions: { contents: read, id-token: write }`): checkout, setup-node from `web/.nvmrc` with npm cache, `npm ci` + `npm run build` in `web` with env `VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}`, `VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}`; `aws-actions/configure-aws-credentials@v4` with `role-to-assume: ${{ vars.AWS_ROLE_ARN }}`, `aws-region: ${{ vars.AWS_REGION }}`; `./scripts/deploy-web.sh web/dist` with env `S3_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID` from vars; `./scripts/smoke.sh` with `SITE_URL: ${{ vars.SITE_URL }}` and the two Supabase secrets.
+  - Job `supabase` (`if: github.ref == 'refs/heads/main' && vars.SUPABASE_PROJECT_REF != ''`, `timeout-minutes: 15`): checkout, `supabase/setup-cli@v1` 3.6.0, env `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` from secrets; `supabase db push --remote="${{ vars.SUPABASE_PROJECT_REF }}" -p "$SUPABASE_DB_PASSWORD" --skip-vault --yes`; `supabase functions deploy --remote="${{ vars.SUPABASE_PROJECT_REF }}" --use-api --yes`.
+  - Job `web` (`needs: supabase`, `if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''`, `timeout-minutes: 15`, `permissions: { contents: read, id-token: write }`): checkout, setup-node from `web/.nvmrc` with npm cache, `npm ci` + `npm run build` in `web` with env `VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}`, `VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}`; `aws-actions/configure-aws-credentials@v4` with `role-to-assume: ${{ vars.AWS_ROLE_ARN }}`, `aws-region: ${{ vars.AWS_REGION }}`; `./scripts/deploy-web.sh web/dist` with env `S3_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID` from vars; `./scripts/smoke.sh` with `SITE_URL: ${{ vars.SITE_URL }}` and the two Supabase secrets.
   - A comment at the top: tests gate merges through branch protection on `main` (README), so deploy doesn't re-run them; the first run after go-live may fail `smoke` until `reset-demo` has provisioned the accounts.
 - `web.yml` additions:
   - In `checks`: step `Docs generator` runs `node --test ../scripts/gen-rls-docs.test.mjs && node ../scripts/gen-rls-docs.mjs --check` (**added in Task 5**, not here) and step `Deploy script` runs `../scripts/deploy-web.test.sh` (from `web/`, so the script must resolve paths from its own location).
-  - New job `functions` (`timeout-minutes: 10`): checkout, `denoland/setup-deno@v2` with `deno-version: v2.x`, `./scripts/check-functions.sh`.
+  - New job `functions` (`timeout-minutes: 10`): checkout, `denoland/setup-deno@v2` with `deno-version: v2.9.9` (same as the local image), `./scripts/check-functions.sh`.
   - New job `workflows` (`timeout-minutes: 5`): checkout, then `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12`.
 
 - [ ] **Step 1: Write the failing test**: `scripts/deploy-web.test.sh` as specified. Run `./scripts/deploy-web.test.sh`. Expected: fails (`deploy-web.sh` missing).
@@ -192,7 +259,7 @@ run "rejects a bad email" {
 - [ ] **Step 4: Verify**:
   - `docker run --rm -v "$PWD:/app" -w /app denoland/deno:2.9.9 bash scripts/check-functions.sh` → exit 0 (fix real type errors in the functions if any appear; each fix is a separate commit `fix(functions): …`).
   - `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12` → no output.
-  - Smoke against the local stack: `cd web && npm run build && npm run preview &` then `SITE_URL=http://127.0.0.1:3000 SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY=<local ANON_KEY> ./scripts/smoke.sh` → six `ok` lines (`accept-invite-cors` may be answered by the local gateway; that's fine). Stop the preview server. Then with `SITE_URL=http://127.0.0.1:1` → `FAIL site`, exit 1.
+  - Smoke against the local stack, in one shell command: `npm --prefix web run build && (npm --prefix web run preview & echo $! > /tmp/preview.pid) && until curl -fs http://127.0.0.1:3000 >/dev/null; do sleep 1; done && SITE_URL=http://127.0.0.1:3000 SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY=<local ANON_KEY> ./scripts/smoke.sh; pkill -f 'vite preview'` → six `ok` lines (local Kong answers the preflight with 200). Then with `SITE_URL=http://127.0.0.1:1` → `FAIL site`, exit 1.
 - [ ] **Step 5: Commit** `ci: deploy workflow (Supabase, S3, CloudFront via OIDC) with smoke test; deno check and actionlint in CI`.
 
 ---
@@ -206,7 +273,7 @@ run "rejects a bad email" {
 - `usePublicProfiles(ids: string[]): UseQueryResult<Map<string, PublicProfile>>` with `export interface PublicProfile { name: string; avatarUrl: string | null }` (same query, explicit columns `id, display_name, avatar_url`). Unknown ids still render `Unknown`.
 - `PublicBoardPage`: next to an assignee name (card tile and dialog) and a comment author, render `<img src={avatarUrl} alt="" width={20} height={20} className="rounded-full" referrerPolicy="no-referrer" loading="lazy">` only when `avatarUrl` is an `https:` URL (`new URL(...).protocol === 'https:'` inside a `try`). The name stays the accessible text.
 
-- [ ] **Step 1: Write the failing E2E**: in `public-board.spec.ts` test 1/2, after the owner signs up, set their avatar with `adminClient()` from `web/e2e/admin.ts` (`from('profiles').update({ avatar_url }).eq('id', userId)`): `avatar_url = 'https://avatars.githubusercontent.com/u/9919?v=4'`. In the anonymous context, assert the card tile contains an `img` whose `src` is that URL, and that a second user with `avatar_url = 'javascript:alert(1)'` (set the same way, as the comment author in a new comment) renders no `img`.
+- [ ] **Step 1: Write the failing E2E**: in `public-board.spec.ts`, in the first test that opens the anonymous view (the one checking the banner and `Visible ${s}`): before the anonymous page opens, look the owner up with `adminClient().from('profiles').select('id').eq('display_name', <owner display name>).single()` (`signUp()` returns no id) and set `avatar_url = 'https://avatars.githubusercontent.com/u/9919?v=4'`. Assert `anon.locator('img[src="https://avatars.githubusercontent.com/u/9919?v=4"]').first()` is visible. Then set the same owner's `avatar_url` to `javascript:alert(1)` with the admin client, `anon.reload()`, and expect `anon.locator('main img')` (or the board container) to have count 0. Don't use `getByRole('img')`: `alt=""` makes the image presentational.
 - [ ] **Step 2: Run and see it fail**: `cd web && npm run test:e2e -- public-board`. Expected: no `img` found.
 - [ ] **Step 3: Implement**.
 - [ ] **Step 4: Verify**: `npm run lint && npm run typecheck && npm run test:unit && npm run test:e2e -- public-board`. Expected: PASS.
@@ -235,9 +302,9 @@ run "rejects a bad email" {
   7. `## Where the service role is used`: exactly `accept-invite` (one validated membership insert) and `reset-demo` (Storage API + `reset_demo`), and why; ghosts and `demo-login` use only the anon key.
   8. `## Architecture`: a Mermaid `flowchart` (browser → CloudFront → S3; browser → Supabase REST/Realtime/Auth/Storage/Functions; pg_cron → pg_net → `ghost-tick`/`reset-demo`; GitHub Actions → Supabase CLI and S3/CloudFront via OIDC).
   9. `## Local development`: the existing steps and the "Ghosts locally" note, kept verbatim, plus: `npm run test:integration` resets the local demo world.
-  10. `## Deploy your own`: spec §8.13 as numbered steps, linking `infra/README.md`. Supabase manual settings: Site URL and redirect URLs = the CloudFront URL; GitHub OAuth app (callback `https://<ref>.supabase.co/auth/v1/callback`); "Confirm email" **off** (email delivery is a non-goal and the built-in SMTP only mails team members); "Secure password change" on; MFA off; raise the sign-in rate limit (all demo logins come from the Edge Function's IPs); optional `require_current_password`. Secrets: `supabase secrets set --project-ref <ref> DEMO_PASSWORD=… CRON_SECRET=…`; Vault SQL (`vault.create_secret('https://<ref>.supabase.co/functions/v1', 'edge_functions_url')`, `vault.create_secret('<CRON_SECRET>', 'cron_secret')`); GitHub variables and secrets (the exact names from Global Constraints); branch protection on `main` requiring the CI checks; first deploy, then `curl -X POST https://<ref>.supabase.co/functions/v1/reset-demo -H "x-cron-secret: …"` once to provision demo accounts, then re-run Deploy so `smoke` passes. AWS: upgrade to the Paid plan before the 6-month Free plan closes.
+  10. `## Deploy your own`: spec §8.13 as numbered steps, linking `infra/README.md`. Supabase manual settings: Site URL and redirect URLs = the CloudFront URL; GitHub OAuth app (callback `https://<ref>.supabase.co/auth/v1/callback`); "Confirm email" **off** (email delivery is a non-goal and the built-in SMTP only mails team members); "Secure password change" on; MFA off; raise the sign-in rate limit (all demo logins come from the Edge Function's IPs); optional `require_current_password`. Secrets: `export DEMO_PASSWORD=… CRON_SECRET=…` then `supabase secrets set --remote=<ref> DEMO_PASSWORD="$DEMO_PASSWORD" CRON_SECRET="$CRON_SECRET"` (CLI 3.6 has `--remote`, not `--project-ref`; the exports matter because `secrets set` also pushes `edge_runtime.secrets` from `config.jsonc`, which are `env(...)` references); Vault SQL (`vault.create_secret('https://<ref>.supabase.co/functions/v1', 'edge_functions_url')`, `vault.create_secret('<CRON_SECRET>', 'cron_secret')`); GitHub variables and secrets (the exact names from Global Constraints); branch protection on `main` requiring exactly these checks: `Lint, typecheck, unit tests, build`, `Integration and E2E tests (local Supabase)`, `pgTAP RLS tests`, `functions`, `workflows` (not `terraform`: `infra.yml` is path-filtered and would block unrelated PRs); first deploy, then `curl -X POST https://<ref>.supabase.co/functions/v1/reset-demo -H "x-cron-secret: …"` once to provision demo accounts, then re-run Deploy so `smoke` passes. AWS: upgrade to the Paid plan before the 6-month Free plan closes.
   11. `## Free tier`: the spec §9 table.
-  12. `## Known trade-offs`: one bullet each, from the Plans 2–4 deferred tables: an owner can add any user by UUID; Realtime DELETE events can't be RLS-filtered (and how the app avoids relying on them); a global sign-out by one visitor ends other visitors' sessions for that demo user; a duplicated tab shares one demo session; the demo public board id changes daily; an account registered as `{key}@demo.local` before the first hosted reset is adopted; `net.*` grants are PUBLIC (owned by `supabase_admin`), mitigated because `net` isn't API-exposed; scheduled workflows are disabled after 60 days without repo activity (keep-alive); old hashed assets accumulate in S3 (pennies).
+  12. `## Known trade-offs`: one bullet each, from the Plans 2–4 deferred tables: an owner can add any user by UUID; Realtime DELETE events can't be RLS-filtered (and how the app avoids relying on them); a global sign-out by one visitor ends other visitors' sessions for that demo user; a duplicated tab shares one demo session; the demo public board id changes daily; an account registered as `{key}@demo.local` before the first hosted reset is adopted; `net.*` grants are PUBLIC (owned by `supabase_admin`), mitigated because `net` isn't API-exposed; scheduled workflows are disabled after 60 days without repo activity (keep-alive); old hashed assets accumulate in S3 (pennies); the 403/404 → `/index.html` fallback also answers a missing `/assets/*.js` with HTML and 200 (old assets are kept, so this only hits truly unknown paths).
   13. `## Built with`: one line on the superpowers workflow (specs and plans in `docs/superpowers/`).
 
 - [ ] **Step 1: Write the failing test** `scripts/gen-rls-docs.test.mjs` (`node:test`, `node:assert/strict`):
@@ -257,7 +324,7 @@ assert.throws(() => replaceBetweenMarkers('no markers', 'x'), /README markers no
 ```
 - [ ] **Step 2: Run and see it fail**: `node --test scripts/gen-rls-docs.test.mjs`. Expected: module not found.
 - [ ] **Step 3: Implement** the generator, write the README (sections above), run `node scripts/gen-rls-docs.mjs`, add the `Docs generator` step to `web.yml`.
-- [ ] **Step 4: Verify**: `node --test scripts/gen-rls-docs.test.mjs && node scripts/gen-rls-docs.mjs --check` (exit 0); the README table has 34 rows; `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12` (no output); every relative link in the README points at an existing file (`grep -o '](\([^)#h][^)]*\))' README.md` and `test -e` each).
+- [ ] **Step 4: Verify**: `node --test scripts/gen-rls-docs.test.mjs && node scripts/gen-rls-docs.mjs --check` (exit 0); the README table has 34 rows; `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12` (no output); every relative link in the README points at an existing file: extract `](target)` links, drop those starting with `http://`, `https://` or `#`, strip any `#anchor`, and `test -e` each.
 - [ ] **Step 5: Commit** `docs: README with generated RLS table, architecture and deploy guide`.
 
 ---
@@ -267,13 +334,14 @@ assert.throws(() => replaceBetweenMarkers('no markers', 'x'), /README markers no
 This task needs the owner's accounts and is run by the controller together with the owner, not by a subagent. Each step names who does it. Nothing here is committed except the final README URL.
 
 - [ ] **Owner:** create the AWS account (Free plan), an admin identity for the CLI (`aws configure sso` or an access key used only locally and deleted afterwards), and the Supabase project (free; note its region, ref, DB password). Install `terraform` and `awscli` (`brew install terraform awscli`).
-- [ ] **Owner + controller:** bootstrap the state bucket and `terraform apply` per `infra/README.md`. Confirm the AWS Budgets email.
+- [ ] **Owner:** in the Supabase dashboard (API keys), check whether legacy JWT keys (`anon`, `service_role`) exist for the new project. The client and the functions' env (`SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) assume them. If only `sb_publishable_…`/`sb_secret_…` exist, stop and plan a fix before deploying (the `demo-login` smoke check is the proof). Put the anon (or publishable) key into the `SUPABASE_ANON_KEY` secret.
+- [ ] **Owner + controller:** bootstrap the state bucket and `terraform apply` per `infra/README.md`. Confirm the AWS Budgets email. A brand-new AWS account may get "Your account must be verified" when creating the distribution; that needs an AWS support case and can take a day.
 - [ ] **Owner:** Supabase dashboard settings, function secrets and Vault SQL per README "Deploy your own"; GitHub OAuth app; GitHub repository variables and secrets; branch protection.
 - [ ] **Controller:** trigger `Deploy` (`gh workflow run deploy.yml`), watch it (`gh run watch`). Expected: `supabase` and `web` succeed; `smoke` may fail on `public-board` / `demo-login` the first time.
-- [ ] **Owner/controller:** call `reset-demo` once (curl with `x-cron-secret`) → `200 { removed_attachments: 0 }`. Check in the SQL editor: `select count(*) from auth.users where email like '%@demo.local'` → 6; `select jobname, schedule from cron.job` → 3 rows; after 3 minutes `select status_code from net._http_response order by id desc limit 1` → 200.
+- [ ] **Owner/controller:** call `reset-demo` once (curl with `x-cron-secret`) → `200 { removed_attachments: 0 }`. Check in the SQL editor: `select count(*) from auth.users where email like '%@demo.local'` → 6; `select jobname, schedule from cron.job` → 3 rows; `select to_regclass('auth.webauthn_credentials')` → not null (the restore is guarded either way); after 3 minutes `select status_code from net._http_response order by id desc limit 1` → 200.
 - [ ] **Controller:** re-run `Deploy` → all green including `smoke`. Run `gh workflow run keep-alive.yml` → `keep-alive ok`.
 - [ ] **Manual check in a browser:** landing page; "Log in as Alice" and "Log in as Eve" in two tabs; Victor with "Try forbidden actions"; the public demo board logged out; a ghost action in the activity feed within ~3 minutes; GitHub login.
-- [ ] **Controller:** replace the README live-demo placeholder with the real `SITE_URL`, run `node scripts/gen-rls-docs.mjs --check`, commit `docs: link the live demo`.
+- [ ] **Controller:** replace the README live-demo placeholder with the real `SITE_URL`, run `node scripts/gen-rls-docs.mjs --check`, commit `docs: link the live demo` on a branch and merge it via PR (branch protection blocks direct pushes).
 
 ---
 
