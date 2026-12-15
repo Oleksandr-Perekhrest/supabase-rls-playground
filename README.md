@@ -245,8 +245,9 @@ Everything below stays on free tiers.
    defaults to this repository, and the deploy role trusts only that repo's `main`.
 3. **Supabase project** (free). The migrations enable `pg_cron` and `pg_net` themselves. In the
    dashboard:
-   - Auth → URL configuration: Site URL and redirect URLs = your CloudFront URL (the
-     `site_url` output of the Terraform step).
+   - Auth → URL configuration: **Site URL** = `https://<dist>.cloudfront.net` (the `site_url`
+     output of the Terraform step); **Redirect URLs** = `https://<dist>.cloudfront.net/**`, so
+     sign-in redirects back to deep links such as `/invite/<token>` are explicitly allowed.
    - Auth → Sign In / Providers → Email: **"Confirm email" off** (email delivery is a non-goal, and
      the built-in SMTP only mails team members); **"Secure password change" on**.
    - MFA off (a visitor could otherwise enroll a factor on a shared demo account).
@@ -277,6 +278,9 @@ Everything below stays on free tiers.
    - Secrets: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
 
    No AWS keys: the Deploy workflow assumes the Terraform-created role via OIDC, and only from `main`.
+   The trust checks the branch, not the workflow file: never give `id-token: write` to a workflow
+   triggered by `pull_request_target`, `workflow_run` or `issue_comment` (or any workflow that runs
+   PR code), since those run on `main`'s ref.
 7. **Branch protection** on `main`, requiring exactly these checks:
    `Lint, typecheck, unit tests, build`, `Integration and E2E tests (local Supabase)`,
    `pgTAP RLS tests`, `functions`, `workflows`. Also enable "Require branches to be up to date
@@ -334,6 +338,14 @@ Everything below stays on free tiers.
   this costs pennies.
 - **The 403/404 → `/index.html` fallback also answers a missing `/assets/*.js` with HTML and 200.**
   Old assets are kept, so this only hits truly unknown paths.
+- **The smoke test's `cron-guard` check can't tell a missing `CRON_SECRET` from a set one.** The
+  guard rejects every request when the secret is unset, so the expected 401 also comes back then;
+  a missing secret shows up as ghosts and resets not running.
+- **Avatar URLs act like tracking pixels for anonymous viewers.** Public boards load each
+  assignee's and commenter's `https` avatar from wherever it is hosted, so that host sees the
+  viewer's IP (the referrer is not sent).
+- **`DRY_RUN=1 scripts/deploy-web.sh` prints commands without shell quoting**, so its output is
+  for reading, not for copy-pasting when paths contain spaces.
 
 ## Built with
 
