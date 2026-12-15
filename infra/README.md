@@ -5,14 +5,20 @@ budget alert, and a GitHub OIDC role that deploys only this site. Free tier only
 
 ## Prerequisites
 
-- `brew install terraform awscli`
-- An IAM Identity Center or admin user for the one-time local apply
-  (`aws configure sso`, then `export AWS_PROFILE=<profile>`).
+- Terraform >= 1.15 and AWS CLI >= 2.32 (`brew install awscli hashicorp/tap/terraform`, or the
+  official installers).
+- Admin credentials for the one-time local apply. Simplest: `aws login --profile <profile>`
+  (browser sign-in, short-lived credentials, no access keys), then `export AWS_PROFILE=<profile>`.
+  `aws configure sso` works too.
+- Region: `eu-north-1` by default. Accounts created with AWS's newer project-based sign-up have a
+  fixed project Region (us-east-2, eu-north-1 or ap-southeast-2); if yours differs, use it for
+  `REGION` below, in `backend.hcl` and as `-var aws_region=<region>`. CloudFront, IAM and Budgets
+  are global and work from any project Region.
 
 ## 1. Bootstrap the state bucket (once, never managed by Terraform)
 
 ```sh
-REGION=eu-central-1
+REGION=eu-north-1
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 BUCKET=supabase-rls-playground-tfstate-$ACCOUNT
 
@@ -52,7 +58,7 @@ Settings -> Secrets and variables -> Actions -> **Variables**:
 | `distribution_id` | `CLOUDFRONT_DISTRIBUTION_ID` |
 | `site_url`        | `SITE_URL`                   |
 | `deploy_role_arn` | `AWS_ROLE_ARN`               |
-| (the region)      | `AWS_REGION` (`eu-central-1`) |
+| (the region)      | `AWS_REGION` (`eu-north-1`)  |
 
 ## 4. Confirm the budget email
 
