@@ -1,0 +1,4 @@
+# Copy to backend.hcl (gitignored) and fill in your account id.
+# See infra/README.md for the bootstrap that creates this bucket.
+bucket = "supabase-rls-playground-tfstate-<account-id>"
+region = "eu-central-1"
