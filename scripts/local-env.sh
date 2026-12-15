@@ -20,6 +20,13 @@ if [ -z "$api_url" ] || [ -z "$anon_key" ] || [ -z "$service_key" ]; then
   exit 1
 fi
 
+# The cron shared secret the Edge Functions read (written by scripts/functions-env.sh).
+cron_secret="$(grep -E '^CRON_SECRET=' supabase/functions/.env 2>/dev/null | head -1 | cut -d= -f2- || true)"
+if [ -z "$cron_secret" ]; then
+  echo "local-env.sh: CRON_SECRET missing in supabase/functions/.env. Run ./scripts/functions-env.sh, then restart the stack (supabase stop && supabase start) so the Edge Functions load it." >&2
+  exit 1
+fi
+
 cat > web/.env.local <<ENV
 VITE_SUPABASE_URL=$api_url
 VITE_SUPABASE_ANON_KEY=$anon_key
@@ -29,6 +36,7 @@ cat > web/.env.test.local <<ENV
 VITE_SUPABASE_URL=$api_url
 VITE_SUPABASE_ANON_KEY=$anon_key
 SUPABASE_SERVICE_ROLE_KEY=$service_key
+CRON_SECRET=$cron_secret
 ENV
 
 echo "Wrote web/.env.local and web/.env.test.local"
