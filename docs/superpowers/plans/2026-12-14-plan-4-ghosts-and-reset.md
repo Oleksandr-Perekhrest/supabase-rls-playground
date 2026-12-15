@@ -288,3 +288,8 @@ select ok(not has_function_privilege('anon', 'private.invoke_edge_function(text)
 | A stranger who signed up as `{key}@demo.local` before the first hosted reset gets their account adopted as the demo account | Accepted (it frees the reserved email); README note in Plan 5 |
 | Ghost timing jitter | Not added: one action per 3-minute tick reads as natural enough (spec §11 leaves it to the builder) |
 | Ghosts running locally disturb E2E specs | Off by default; README tells developers to turn them off before E2E (Task 2) |
+| `net.*` objects are granted to PUBLIC by `supabase_admin`, so `postgres` can't revoke them; the queue briefly holds `x-cron-secret` (implementation) | Accepted: `net` isn't API-exposed; README note in Plan 5 |
+| Integration tests run with `fileParallelism: false`: realtime tests would otherwise receive ghost comments from the public demo board (implementation) | Done in Task 4 |
+| No `deno check` of Edge Functions in CI (implementation review) | Plan 5 CI |
+| `npm run test:integration` resets the local demo world (implementation review) | Plan 5 README note |
+| Hosted first deploy: confirm `auth.webauthn_credentials` exists (guarded anyway) and run `reset-demo` once to provision accounts | Plan 5 smoke test |
