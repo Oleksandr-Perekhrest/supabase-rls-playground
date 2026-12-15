@@ -15,6 +15,10 @@ cd web && npm ci && npm run dev   # http://127.0.0.1:3000
 
 Local demo logins (seeded): `alice@demo.local` / `local-dev-password` (also `bob@`, `victor@`, `eve@`).
 
+Ghosts locally: the ghost users and the daily reset do not run locally unless you run
+`./scripts/local-cron.sh on` (it writes the Vault config the cron jobs read; `off` removes it).
+Turn them off again before running E2E tests, since ghosts move cards in the shared demo world.
+
 After adding or changing a migration, run `supabase db reset` and regenerate the client types with
 `cd web && npm run gen:types` (CI fails if the committed types are out of date).
 
