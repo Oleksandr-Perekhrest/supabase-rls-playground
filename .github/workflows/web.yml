@@ -39,6 +39,32 @@ jobs:
       - run: npm run test:unit
       - run: npm run build
 
+      - name: Deploy script
+        run: ../scripts/deploy-web.test.sh
+
+      - name: Docs generator
+        run: node --test ../scripts/gen-rls-docs.test.mjs && node ../scripts/gen-rls-docs.mjs --check
+
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9  # same as the local denoland/deno image
+
+      - run: ./scripts/check-functions.sh
+
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+
   integration:
     name: Integration and E2E tests (local Supabase)
     needs: checks

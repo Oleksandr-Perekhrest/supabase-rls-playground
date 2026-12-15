@@ -9,7 +9,12 @@ export function useDemoPublicBoardId(): UseQueryResult<string | null> {
   })
 }
 
-export function usePublicProfiles(ids: string[]): UseQueryResult<Map<string, string>> {
+export interface PublicProfile {
+  name: string
+  avatarUrl: string | null
+}
+
+export function usePublicProfiles(ids: string[]): UseQueryResult<Map<string, PublicProfile>> {
   const sorted = [...new Set(ids)].sort()
   return useQuery({
     queryKey: ['public-profiles', sorted],
@@ -20,7 +25,7 @@ export function usePublicProfiles(ids: string[]): UseQueryResult<Map<string, str
         .select('id, display_name, avatar_url')
         .in('id', sorted)
       if (error) throw error
-      return new Map(data.map((p) => [p.id, p.display_name]))
+      return new Map(data.map((p) => [p.id, { name: p.display_name, avatarUrl: p.avatar_url }]))
     },
   })
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { adminClient } from './admin'
 import { demoLogin } from './demo'
 import { signUp } from './helpers'
 
@@ -41,6 +42,16 @@ test('publish, view anonymously, unpublish', async ({ page, browser }) => {
   await expect(link).toHaveValue(/\/public\/boards\/[0-9a-f-]{36}$/)
   const url = await link.inputValue()
 
+  const admin = adminClient()
+  const { data: ownerRow, error: ownerErr } = await admin.from('profiles').select('id').eq('display_name', owner).single()
+  expect(ownerErr).toBeNull()
+  const AVATAR = 'https://avatars.githubusercontent.com/u/9919?v=4'
+  const setAvatar = async (value: string) => {
+    const { error } = await admin.from('profiles').update({ avatar_url: value }).eq('id', ownerRow!.id)
+    expect(error).toBeNull()
+  }
+  await setAvatar(AVATAR)
+
   const ctx = await browser.newContext()
   const anon = await ctx.newPage()
   const requests: string[] = []
@@ -54,6 +65,16 @@ test('publish, view anonymously, unpublish', async ({ page, browser }) => {
   await expect(card.getByText(`Assignee: ${owner}`)).toBeVisible()
   await expect(card.getByRole('region', { name: 'Comments' })).toContainText(`hello ${s}`)
   await expect(card.getByRole('region', { name: 'Comments' })).toContainText(owner)
+  await expect(anon.locator(`img[src="${AVATAR}"]`)).toHaveCount(3)
+  // A non-https avatar URL is never rendered.
+  await setAvatar('javascript:alert(1)')
+  await anon.reload()
+  const reloaded = anon.getByRole('dialog', { name: `Visible ${s}` })
+  await expect(anon.getByRole('region', { name: 'To do' }).getByRole('button', { name: `Visible ${s}` })).toContainText(owner)
+  await expect(reloaded.getByText(`Assignee: ${owner}`)).toBeVisible()
+  await expect(reloaded.getByRole('region', { name: 'Comments' })).toContainText(`hello ${s}`)
+  await expect(reloaded.getByRole('region', { name: 'Comments' })).toContainText(owner)
+  await expect(anon.locator('main img')).toHaveCount(0)
   await expect(anon.getByRole('complementary', { name: 'Activity' })).toHaveCount(0)
   await expect(anon.getByRole('region', { name: 'Attachments' })).toHaveCount(0)
   await expect(anon.getByRole('button', { name: 'Add card' })).toHaveCount(0)
