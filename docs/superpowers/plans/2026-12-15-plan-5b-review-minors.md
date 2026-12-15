@@ -30,7 +30,7 @@
 1. **A new Terraform assertion that can never fail** (e.g. comparing a mocked value with itself, or a `toset` on the wrong attribute). Expected: each new assertion fails when the resource is wrong. Pinned by the mutation step in Task 1.
 2. **The negative avatar check passing before the data has loaded** (the page shows 0 `img` simply because profiles/comments haven't arrived yet). Expected: the test waits until the owner's name is shown in all 3 places after reload, then asserts 0 images. Pinned by Task 2 Step 1.
 3. **The positive avatar check finding only one image** (`.first()` hides a missing placement). Expected: exactly 3 images: card tile, dialog assignee, comment author. Pinned by Task 2 Step 1.
-4. **An OAuth/invite sign-in landing on the Site URL instead of the deep link** because the redirect allow-list lacks `/**` (`LoginPage` sends `redirectTo: window.location.origin + next`). Expected: README tells the operator to add `https://<dist>.cloudfront.net/**`. Checked by the Task 3 grep step.
+4. **An OAuth/invite sign-in not returning to the deep link** (`LoginPage` sends `redirectTo: window.location.origin + next`). GoTrue already accepts same-host redirects to the Site URL's host, so this is belt and braces. Expected: README tells the operator to add `https://<dist>.cloudfront.net/**`. Checked by the Task 3 grep step.
 5. **`.gitignore` hiding a committed Terraform file.** Expected: `git ls-files -ci --exclude-standard` prints nothing after the change. Pinned by Task 1 Step 6.
 
 ---
@@ -49,7 +49,7 @@
 
 - [ ] **Step 1: Add assertions to `infra/tests/site.tftest.hcl` (run `"site"`)**
 
-Replace the existing SPA-fallback assert's condition, and add one assert for the bucket policy:
+Replace the whole existing SPA-fallback assert block (`infra/tests/site.tftest.hcl:16-19`), and add one assert for the bucket policy:
 
 ```hcl
   assert {
@@ -101,14 +101,15 @@ Replace the comment above `assume_role_policy` with exactly:
 ```hcl
   # Only workflows running on main of this repo can assume the role. The trust checks the ref, not
   # the workflow file, so any workflow on main qualifies: never grant `id-token: write` to a
-  # workflow triggered by pull_request_target or workflow_run, which run untrusted code on main's ref.
+  # workflow triggered by pull_request_target, workflow_run or issue_comment (or any workflow that
+  # runs PR code), since those run on main's ref.
 ```
 
 Run `tf fmt -check -recursive` → no output.
 
 - [ ] **Step 6: Extend `.gitignore`**
 
-Under the `# Terraform` block add `crash.log`, `override.tf`, `*_override.tf` (one per line).
+Under the `# Terraform` block add `crash.log`, `crash.*.log`, `override.tf`, `override.tf.json`, `*_override.tf`, `*_override.tf.json` (one per line).
 
 Run: `git ls-files -ci --exclude-standard`
 Expected: no output (no tracked file is now ignored).
@@ -151,7 +152,7 @@ Negative check: after `await anon.reload()`, wait for all 3 places to show the o
 
 - [ ] **Step 2: Prove the positive check bites (do not commit)**
 
-Temporarily remove the `<PersonName …/>` from the `Assignee:` line in `web/src/public/PublicBoardPage.tsx` (render `assignee` as plain name), run the test, expect FAIL `Expected: 3 Received: 2`; restore with `git checkout -- web/src/public/PublicBoardPage.tsx`.
+Temporarily change the `assignee=` prop in `web/src/public/PublicBoardPage.tsx` (~line 116) from `<PersonName profile={…} />` to `names.data?.get(openCard.assignee_id)?.name`, run the test, expect FAIL `Expected: 3 Received: 2`; restore with `git checkout -- web/src/public/PublicBoardPage.tsx`.
 
 Run: `cd web && npx playwright test e2e/public-board.spec.ts`
 (Local Supabase must be running, and ghosts off — see README "Local development".)
@@ -185,15 +186,14 @@ Replace the bullet "Auth → URL configuration: Site URL and redirect URLs = you
 
 ```markdown
    - Auth → URL configuration: **Site URL** = `https://<dist>.cloudfront.net` (the `site_url`
-     output of the Terraform step); **Redirect URLs** = `https://<dist>.cloudfront.net/**`. The
-     `/**` matters: sign-in redirects back to deep links such as `/invite/<token>`, and a URL not
-     on the list falls back to the Site URL.
+     output of the Terraform step); **Redirect URLs** = `https://<dist>.cloudfront.net/**`, so
+     sign-in redirects back to deep links such as `/invite/<token>` are explicitly allowed.
 ```
 
 - [ ] **Step 2: Step 6, OIDC warning**
 
 After "No AWS keys: the Deploy workflow assumes the Terraform-created role via OIDC, and only from `main`." append (same paragraph):
-"The trust checks the branch, not the workflow file: never give `id-token: write` to a workflow triggered by `pull_request_target` or `workflow_run`, since those run on `main`'s ref."
+"The trust checks the branch, not the workflow file: never give `id-token: write` to a workflow triggered by `pull_request_target`, `workflow_run` or `issue_comment` (or any workflow that runs PR code), since those run on `main`'s ref."
 
 - [ ] **Step 3: Three entries at the end of "Known trade-offs"** (after the 403/404 fallback entry)
 
