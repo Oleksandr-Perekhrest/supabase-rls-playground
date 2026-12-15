@@ -42,6 +42,9 @@ jobs:
       - name: Deploy script
         run: ../scripts/deploy-web.test.sh
 
+      - name: Docs generator
+        run: node --test ../scripts/gen-rls-docs.test.mjs && node ../scripts/gen-rls-docs.mjs --check
+
   functions:
     runs-on: ubuntu-latest
     timeout-minutes: 10
