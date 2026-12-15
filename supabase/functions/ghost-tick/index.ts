@@ -243,7 +243,11 @@ async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId
   try {
     return await actOnWorld(db, ghost, action, userId)
   } catch (e) {
-    if (e instanceof TargetGone) return json(200, { ghost, action, outcome: 'skipped' })
+    if (e instanceof TargetGone) {
+      // Logged, so a constant FK error (a bug, not a race) shows up in the function logs.
+      console.warn('ghost-tick skipped', ghost, action, e.message)
+      return json(200, { ghost, action, outcome: 'skipped' })
+    }
     throw e
   }
 }

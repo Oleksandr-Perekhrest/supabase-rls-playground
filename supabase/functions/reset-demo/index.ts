@@ -7,7 +7,7 @@
 //   2. the Storage API: list demo attachments with the service-role-only RPC
 //      public.demo_attachment_paths and remove them (a SQL delete would leave the files behind).
 // The storage sweep runs AFTER the database reset, so a file uploaded to a demo card while the
-// reset runs is still swept: the old demo team ids are no longer regular teams' folders.
+// reset runs (into the old demo team's folder) is swept now instead of the next night.
 // Regular teams' data and files are never touched: demo_attachment_paths excludes their folders.
 // The password is never logged.
 import '@supabase/functions-js/edge-runtime.d.ts'
@@ -83,7 +83,10 @@ Deno.serve(async (req) => {
     storageError = e instanceof Error ? e.message : 'unknown error'
   }
 
-  if (databaseError !== null) return failed('database', databaseError)
+  if (databaseError !== null) {
+    if (storageError !== null) console.error('reset-demo failed', 'storage', storageError)
+    return failed('database', databaseError)
+  }
   if (storageError !== null) return failed('storage', storageError)
   return json(200, { removed_attachments: removed })
 })
