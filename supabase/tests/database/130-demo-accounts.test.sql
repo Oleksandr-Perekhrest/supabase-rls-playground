@@ -1,5 +1,5 @@
 begin;
-select plan(29);
+select plan(36);
 
 -- The local seed already created demo users and teams; clear them inside this rolled-back transaction.
 delete from teams;
@@ -20,7 +20,16 @@ select lives_ok($$ select private.seed_demo_data() $$, 'seed works on provisione
 -- vandalise alice, then restore
 select set_config('t.alice', (select id::text from auth.users where email = 'alice@demo.local'), true);
 update auth.users set email = 'mallory@test.local', encrypted_password = '', phone = '123', email_change = 'm@test.local',
-  raw_user_meta_data = '{"display_name":"Hacked"}' where id = current_setting('t.alice')::uuid;
+  raw_user_meta_data = '{"display_name":"Hacked"}', banned_until = now() + interval '1 year'
+  where id = current_setting('t.alice')::uuid;
+update auth.identities set identity_data = identity_data || '{"email":"x@test.local"}'
+  where user_id = current_setting('t.alice')::uuid and provider = 'email';
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+  values (gen_random_uuid(), current_setting('t.alice')::uuid, 'vandal', 'totp', 'verified', now(), now());
+insert into auth.one_time_tokens (id, user_id, token_type, token_hash, relates_to)
+  values (gen_random_uuid(), current_setting('t.alice')::uuid, 'recovery_token', 'hash-130', 'mallory@test.local');
+insert into auth.webauthn_credentials (user_id, credential_id, public_key)
+  values (current_setting('t.alice')::uuid, '\x0130'::bytea, '\x0130'::bytea);
 update profiles set display_name = 'Hacked', avatar_url = 'https://example.com/x.png' where id = current_setting('t.alice')::uuid;
 insert into auth.identities (id, user_id, provider, provider_id, identity_data, created_at, updated_at)
   values (gen_random_uuid(), current_setting('t.alice')::uuid, 'github', 'gh-1', '{}', now(), now());
@@ -41,6 +50,19 @@ select is((select array_agg(provider)::text from auth.identities where user_id =
   'only the email identity remains');
 select is((select count(*)::int from auth.sessions where user_id = current_setting('t.alice')::uuid), 2,
   'only the idle session is gone (refreshed one survives)');
+select is((select count(*)::int from auth.mfa_factors where user_id = current_setting('t.alice')::uuid), 0, 'mfa factors removed');
+select is((select count(*)::int from auth.one_time_tokens where user_id = current_setting('t.alice')::uuid), 0, 'one-time tokens removed');
+select is((select count(*)::int from auth.webauthn_credentials where user_id = current_setting('t.alice')::uuid), 0, 'passkeys removed');
+select is((select banned_until from auth.users where id = current_setting('t.alice')::uuid), null, 'ban lifted');
+select is((select identity_data->>'email' from auth.identities where user_id = current_setting('t.alice')::uuid and provider = 'email'),
+  'alice@demo.local', 'identity email restored');
+
+-- a lost demo_key is recovered by email, not duplicated
+update auth.users set raw_app_meta_data = raw_app_meta_data - 'demo_key' where id = current_setting('t.alice')::uuid;
+select private.restore_demo_accounts('pw-130-a');
+select is((select count(*)::int from auth.users where raw_app_meta_data->>'demo_key' = 'alice'), 1, 'demo_key restored, one alice');
+select is((select id::text || '|' || email from auth.users where raw_app_meta_data->>'demo_key' = 'alice'),
+  current_setting('t.alice') || '|alice@demo.local', 'same alice id and email');
 
 -- a malformed hash does not abort the restore
 update auth.users set encrypted_password = '$2a$10$short' where id = current_setting('t.alice')::uuid;

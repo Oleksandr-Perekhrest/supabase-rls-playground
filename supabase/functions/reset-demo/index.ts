@@ -27,6 +27,8 @@ function json(status: number, body: unknown): Response {
 
 const BUCKET = 'card-attachments'
 const CHUNK = 100
+const PAGE_SIZE = 1000 // PostgREST max_rows
+const MAX_PAGES = 20
 
 function failed(step: 'config' | 'storage' | 'database', message: string): Response {
   console.error('reset-demo failed', step, message)
@@ -52,14 +54,19 @@ Deno.serve(async (req) => {
   let removed = 0
   let storageError: string | null = null
   try {
-    const { data: paths, error } = await admin.rpc('demo_attachment_paths')
-    if (error) throw new Error(error.message)
-    const list = (paths ?? []) as string[]
-    for (let i = 0; i < list.length; i += CHUNK) {
-      const chunk = list.slice(i, i + CHUNK)
-      const { data, error: removeError } = await admin.storage.from(BUCKET).remove(chunk)
-      if (removeError) throw new Error(removeError.message)
-      removed += data?.length ?? 0
+    // PostgREST caps an RPC result at max_rows (1000), so fetch and remove page by page until a
+    // page comes back short. The iteration cap stops a loop if removal silently makes no progress.
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const { data: paths, error } = await admin.rpc('demo_attachment_paths')
+      if (error) throw new Error(error.message)
+      const list = (paths ?? []) as string[]
+      for (let i = 0; i < list.length; i += CHUNK) {
+        const chunk = list.slice(i, i + CHUNK)
+        const { data, error: removeError } = await admin.storage.from(BUCKET).remove(chunk)
+        if (removeError) throw new Error(removeError.message)
+        removed += data?.length ?? 0
+      }
+      if (list.length < PAGE_SIZE) break
     }
   } catch (e) {
     storageError = e instanceof Error ? e.message : 'unknown error'

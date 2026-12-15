@@ -117,7 +117,12 @@ begin
 
     -- MFA factors, passkeys and pending one-time tokens a vandal may have added.
     delete from auth.mfa_factors f where f.user_id = v_id;
-    delete from auth.webauthn_credentials w where w.user_id = v_id;
+    -- auth.webauthn_credentials is new in GoTrue; a hosted project on an older Auth version may
+    -- not have it yet. A static reference would make the whole function (and so the nightly
+    -- reset) fail there, so the delete is dynamic and runs only when the table exists.
+    if to_regclass('auth.webauthn_credentials') is not null then
+      execute 'delete from auth.webauthn_credentials where user_id = $1' using v_id;
+    end if;
     delete from auth.one_time_tokens o where o.user_id = v_id;
 
     insert into public.profiles (id, display_name, avatar_url, kind, demo_key)

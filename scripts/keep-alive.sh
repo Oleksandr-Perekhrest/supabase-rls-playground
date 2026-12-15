@@ -9,7 +9,7 @@ if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
   exit 0
 fi
 
-curl -fsS --max-time 30 -X POST "$SUPABASE_URL/rest/v1/rpc/demo_public_board_id" \
+curl -fsS --max-time 30 -X POST "${SUPABASE_URL%/}/rest/v1/rpc/demo_public_board_id" \
   -H "apikey: $SUPABASE_ANON_KEY" \
   -H "Content-Type: application/json" \
   -d '{}'

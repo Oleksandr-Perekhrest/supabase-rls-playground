@@ -213,7 +213,8 @@ async function create(db: SupabaseClient, world: World, userId: string): Promise
   if (own.length > GHOST_CARD_CAP) {
     const extra = own.slice(0, own.length - GHOST_CARD_CAP).map((c) => c.id)
     const deleted = must(await db.from('cards').delete().in('id', extra).select('id')) as { id: string }[]
-    if (deleted.length !== extra.length) throw new QueryError('cap delete removed fewer rows than expected')
+    // A visitor may delete one of these cards at the same moment, so fewer rows is fine.
+    if (deleted.length > extra.length) throw new QueryError('cap delete removed more rows than expected')
   }
   return { ghost, action: 'create', outcome: 'done', card_id: inserted[0].id }
 }

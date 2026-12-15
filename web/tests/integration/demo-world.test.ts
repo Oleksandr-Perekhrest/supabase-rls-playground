@@ -169,19 +169,25 @@ describe('ghost-tick', () => {
   }, 60_000)
 
   it('dan keeps his cards capped', async () => {
+    const created: string[] = []
     for (let i = 0; i < 6; i++) {
       const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create' })
       expect(res.status).toBe(200)
       expect(res.body).toMatchObject({ ghost: 'dan', action: 'create', outcome: 'done' })
+      created.push((res.body as Tick).card_id!)
     }
+    expect(new Set(created).size).toBe(6)
+    // The newest card survives the cap; only the oldest ones are deleted.
+    const newest = await admin.from('cards').select('id').eq('id', created[5]!)
+    expect(newest.error).toBeNull()
+    expect(newest.data).toHaveLength(1)
     const own = await admin
       .from('cards')
       .select('id', { count: 'exact', head: true })
       .eq('created_by', danId)
       .in('board_id', await demoBoardIds())
     expect(own.error).toBeNull()
-    expect(own.count!).toBeGreaterThanOrEqual(1)
-    expect(own.count!).toBeLessThanOrEqual(5)
+    expect(own.count).toBe(5)
   }, 60_000)
 
   it('random tick works', async () => {
@@ -193,6 +199,12 @@ describe('ghost-tick', () => {
 
 describe('reset-demo', () => {
   it('rejects strangers', async () => {
+    const acmeId = async () => {
+      const res = await admin.from('teams').select('id').eq('name', 'Acme Demo Team').single()
+      expect(res.error).toBeNull()
+      return res.data!.id
+    }
+    const before = await acmeId()
     expect(await invokeCron('reset-demo', undefined, { secret: null })).toEqual({
       status: 401,
       body: { error: 'unauthorized' },
@@ -202,6 +214,8 @@ describe('reset-demo', () => {
       body: { error: 'unauthorized' },
     })
     expect((await invokeCron('reset-demo', undefined, { method: 'GET' })).status).toBe(405)
+    // No reset ran: the demo team was not re-seeded with a new id.
+    expect(await acmeId()).toBe(before)
   }, 60_000)
 
   it('wipes demo data and keeps regular data', async () => {
