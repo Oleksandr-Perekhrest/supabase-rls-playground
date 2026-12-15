@@ -518,6 +518,12 @@
       "verify_jwt": false,
       "import_map": "./functions/reset-demo/deno.json",
       "entrypoint": "./functions/reset-demo/index.ts"
+    },
+    "ghost-tick": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/ghost-tick/deno.json",
+      "entrypoint": "./functions/ghost-tick/index.ts"
     }
   }
 }
