@@ -302,8 +302,12 @@ Everything below stays on free tiers.
 ## Known trade-offs
 
 - **An owner can add any user by UUID.** The `team_members_insert` policy checks only that the
-  caller owns the team, not that the added user agreed. UUIDs aren't guessable, and the app itself
-  adds people only through invites.
+  caller owns the team, not that the added user agreed, and user ids are not secret: `profiles_select`
+  shows them to teammates, and public boards show the ids of assignees and commenters to anyone.
+  The app itself adds people only through invites. Being added exposes the added user's `profiles`
+  row (display name, avatar, account kind, sign-up time; no email) to that team's members; it gives
+  nobody access to the added user's own teams or data, and the added user can leave at any time
+  (`team_members_delete` lets anyone remove themselves).
 - **Realtime DELETE events can't be RLS-filtered**, so they would leak row ids to other tenants.
   The app doesn't subscribe to deletes; it learns about them from the `*.delete` entries in the
   activity log, which are RLS-filtered.
