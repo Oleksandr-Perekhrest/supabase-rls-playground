@@ -1,10 +1,39 @@
+import type { ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { useBoard, useCards, useColumns, type Board, type Card } from '../boards/api'
 import { cardsInColumn } from '../boards/moves'
 import { useComments } from '../cards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
-import { usePublicProfiles } from './api'
+import { usePublicProfiles, type PublicProfile } from './api'
+
+function isHttps(url: string | null | undefined): url is string {
+  if (!url) return false
+  try {
+    return new URL(url).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+function PersonName({ profile }: { profile: PublicProfile | undefined }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {isHttps(profile?.avatarUrl) && (
+        <img
+          src={profile.avatarUrl}
+          alt=""
+          width={20}
+          height={20}
+          className="rounded-full"
+          referrerPolicy="no-referrer"
+          loading="lazy"
+        />
+      )}
+      {profile?.name ?? 'Unknown'}
+    </span>
+  )
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -70,7 +99,7 @@ function PublicBoardView({ board }: { board: Board }) {
                     {card.title}
                     {card.assignee_id && (
                       <span className="mt-1 block text-xs text-gray-500">
-                        {names.data?.get(card.assignee_id) ?? 'Unknown'}
+                        <PersonName profile={names.data?.get(card.assignee_id)} />
                       </span>
                     )}
                   </button>
@@ -84,7 +113,7 @@ function PublicBoardView({ board }: { board: Board }) {
         <PublicCardDialog
           key={openCardId}
           card={openCard}
-          assignee={openCard?.assignee_id ? (names.data?.get(openCard.assignee_id) ?? 'Unknown') : null}
+          assignee={openCard?.assignee_id ? <PersonName profile={names.data?.get(openCard.assignee_id)} /> : null}
           onClose={() => setSearchParams({}, { replace: true })}
         />
       )}
@@ -92,7 +121,7 @@ function PublicBoardView({ board }: { board: Board }) {
   )
 }
 
-function PublicCardDialog({ card, assignee, onClose }: { card: Card | undefined; assignee: string | null; onClose: () => void }) {
+function PublicCardDialog({ card, assignee, onClose }: { card: Card | undefined; assignee: ReactNode; onClose: () => void }) {
   return (
     <div
       className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-6"
@@ -132,7 +161,7 @@ function PublicComments({ cardId }: { cardId: string }) {
       <ul className="space-y-2">
         {comments.data?.map((c) => (
           <li key={c.id} className="rounded border border-gray-200 p-2 text-sm">
-            <div className="text-xs text-gray-500">{names.data?.get(c.author_id) ?? 'Unknown'}</div>
+            <div className="text-xs text-gray-500"><PersonName profile={names.data?.get(c.author_id)} /></div>
             <p className="whitespace-pre-wrap">{c.body}</p>
           </li>
         ))}
