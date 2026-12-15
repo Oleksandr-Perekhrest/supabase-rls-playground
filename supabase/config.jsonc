@@ -465,7 +465,8 @@
     // Never a literal: `supabase secrets set` also pushes these to the hosted project.
     // Locally the value comes from supabase/functions/.env (scripts/functions-env.sh).
     "secrets": {
-      "DEMO_PASSWORD": "env(DEMO_PASSWORD)"
+      "DEMO_PASSWORD": "env(DEMO_PASSWORD)",
+      "CRON_SECRET": "env(CRON_SECRET)"
     },
   },
 
@@ -511,6 +512,12 @@
       "verify_jwt": true,
       "import_map": "./functions/accept-invite/deno.json",
       "entrypoint": "./functions/accept-invite/index.ts"
+    },
+    "reset-demo": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/reset-demo/deno.json",
+      "entrypoint": "./functions/reset-demo/index.ts"
     }
   }
 }

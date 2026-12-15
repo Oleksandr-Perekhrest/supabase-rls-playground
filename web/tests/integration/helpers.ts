@@ -103,3 +103,41 @@ export async function invokeDemoLogin(
   }
   return { status: res.status, body }
 }
+
+// Calls a cron-only Edge Function the way private.invoke_edge_function does. `secret` overrides
+// the x-cron-secret header (null sends none); by default it is CRON_SECRET from .env.test.local.
+export async function invokeCron(
+  fn: 'ghost-tick' | 'reset-demo',
+  body?: unknown,
+  opts: { secret?: string | null; method?: string } = {},
+): Promise<{ status: number; body: unknown }> {
+  const method = opts.method ?? 'POST'
+  const headers: Record<string, string> = { 'content-type': 'application/json', apikey: anonKey }
+  const secret = opts.secret === undefined ? env('CRON_SECRET') : opts.secret
+  if (secret !== null) headers['x-cron-secret'] = secret
+  const res = await fetch(`${url}/functions/v1/${fn}`, {
+    method,
+    headers,
+    body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+  })
+  const text = await res.text()
+  let parsed: unknown = text
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    // keep the raw text
+  }
+  return { status: res.status, body: parsed }
+}
+
+// A client signed in as one of the four demo users through the demo-login function.
+export async function demoClient(user: 'alice' | 'bob' | 'victor' | 'eve'): Promise<SupabaseClient<Database>> {
+  const login = await invokeDemoLogin(user)
+  if (login.status !== 200) throw new Error(`demo-login ${user} failed: ${login.status} ${JSON.stringify(login.body)}`)
+  const client = createClient<Database>(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const { error } = await client.auth.setSession(login.body as { access_token: string; refresh_token: string })
+  if (error) throw error
+  return client
+}
