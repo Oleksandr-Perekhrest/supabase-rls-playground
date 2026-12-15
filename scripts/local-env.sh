@@ -23,7 +23,7 @@ fi
 # The cron shared secret the Edge Functions read (written by scripts/functions-env.sh).
 cron_secret="$(grep -E '^CRON_SECRET=' supabase/functions/.env 2>/dev/null | head -1 | cut -d= -f2- || true)"
 if [ -z "$cron_secret" ]; then
-  echo "local-env.sh: CRON_SECRET missing in supabase/functions/.env. Run ./scripts/functions-env.sh" >&2
+  echo "local-env.sh: CRON_SECRET missing in supabase/functions/.env. Run ./scripts/functions-env.sh, then restart the stack (supabase stop && supabase start) so the Edge Functions load it." >&2
   exit 1
 fi
 

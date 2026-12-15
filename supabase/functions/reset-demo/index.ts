@@ -2,10 +2,12 @@
 // private.invoke_edge_function) with the shared secret in `x-cron-secret`.
 //
 // Uses the service role for two things only (spec §8.6):
-//   1. the Storage API: list demo attachments with the service-role-only RPC
-//      public.demo_attachment_paths and remove them (a SQL delete would leave the files behind);
-//   2. the service-role-only RPC public.reset_demo, which restores the demo/ghost accounts with
-//      DEMO_PASSWORD and re-seeds the demo teams.
+//   1. the service-role-only RPC public.reset_demo, which restores the demo/ghost accounts with
+//      DEMO_PASSWORD and re-seeds the demo teams;
+//   2. the Storage API: list demo attachments with the service-role-only RPC
+//      public.demo_attachment_paths and remove them (a SQL delete would leave the files behind).
+// The storage sweep runs AFTER the database reset, so a file uploaded to a demo card while the
+// reset runs is still swept: the old demo team ids are no longer regular teams' folders.
 // Regular teams' data and files are never touched: demo_attachment_paths excludes their folders.
 // The password is never logged.
 import '@supabase/functions-js/edge-runtime.d.ts'
@@ -49,8 +51,17 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
-  // Step 1: remove demo attachments through the Storage API. A failure here does not stop the
-  // database reset: stale files are harmless, a stale demo world is not.
+  // Step 1: restore the demo accounts and re-seed the demo data. A failure here does not stop
+  // the storage sweep: demo files are swept either way.
+  let databaseError: string | null = null
+  try {
+    const { error } = await admin.rpc('reset_demo', { p_password: password })
+    if (error) databaseError = error.message
+  } catch (e) {
+    databaseError = e instanceof Error ? e.message : 'unknown error'
+  }
+
+  // Step 2: remove demo attachments through the Storage API.
   let removed = 0
   let storageError: string | null = null
   try {
@@ -72,14 +83,7 @@ Deno.serve(async (req) => {
     storageError = e instanceof Error ? e.message : 'unknown error'
   }
 
-  // Step 2: restore the demo accounts and re-seed the demo data.
-  try {
-    const { error } = await admin.rpc('reset_demo', { p_password: password })
-    if (error) return failed('database', error.message)
-  } catch (e) {
-    return failed('database', e instanceof Error ? e.message : 'unknown error')
-  }
-
+  if (databaseError !== null) return failed('database', databaseError)
   if (storageError !== null) return failed('storage', storageError)
   return json(200, { removed_attachments: removed })
 })

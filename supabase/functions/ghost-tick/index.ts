@@ -124,10 +124,30 @@ function choose(text: string): { ghost: Ghost; action: GhostAction } | null {
 }
 
 class QueryError extends Error {}
+// The chosen card or column disappeared between loadWorld and the write (a visitor deleted it).
+// Normal shared-demo traffic: the tick reports `skipped` instead of failing.
+class TargetGone extends Error {}
 
-function must<T>(res: { data: T | null; error: { message: string } | null }): T {
-  if (res.error) throw new QueryError(res.error.message)
+const FOREIGN_KEY_VIOLATION = '23503'
+
+function must<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
+  if (res.error) {
+    if (res.error.code === FOREIGN_KEY_VIOLATION) throw new TargetGone(res.error.message)
+    throw new QueryError(res.error.message)
+  }
   return res.data as T
+}
+
+async function cardExists(db: SupabaseClient, id: string): Promise<boolean> {
+  const rows = must(await db.from('cards').select('id').eq('id', id)) as { id: string }[]
+  return rows.length > 0
+}
+
+// A write by a member that matched no row: the card is gone (skip) or something is wrong (fail).
+async function expectOneRow(db: SupabaseClient, rows: { id: string }[], cardId: string, what: string): Promise<void> {
+  if (rows.length === 1) return
+  if (!(await cardExists(db, cardId))) throw new TargetGone(`${what}: card ${cardId} is gone`)
+  throw new QueryError(`${what} updated no row`)
 }
 
 interface Card {
@@ -220,19 +240,28 @@ async function create(db: SupabaseClient, world: World, userId: string): Promise
 }
 
 async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId: string): Promise<Response> {
+  try {
+    return await actOnWorld(db, ghost, action, userId)
+  } catch (e) {
+    if (e instanceof TargetGone) return json(200, { ghost, action, outcome: 'skipped' })
+    throw e
+  }
+}
+
+async function actOnWorld(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId: string): Promise<Response> {
   const world = await loadWorld(db)
-  const skipped = json(200, { ghost, action, outcome: 'skipped' })
-  if (world.boardIds.length === 0) return skipped
+  const skipped = () => json(200, { ghost, action, outcome: 'skipped' })
+  if (world.boardIds.length === 0) return skipped()
 
   switch (action) {
     case 'move': {
       const target = moveTarget(world)
-      if (!target) return skipped
+      if (!target) return skipped()
       const position = await nextPosition(db, target.to)
       const rows = must(
         await db.from('cards').update({ column_id: target.to, position }).eq('id', target.card.id).select('id'),
       ) as { id: string }[]
-      if (rows.length !== 1) throw new QueryError('move updated no row')
+      await expectOneRow(db, rows, target.card.id, 'move')
       return json(200, {
         ghost,
         action,
@@ -245,7 +274,7 @@ async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId
     case 'create':
       return json(200, await create(db, world, userId))
     case 'comment': {
-      if (world.cards.length === 0) return skipped
+      if (world.cards.length === 0) return skipped()
       const card = pick(world.cards)
       const rows = must(
         await db.from('card_comments').insert({ card_id: card.id, body: pick(COMMENTS) }).select('id'),
@@ -260,7 +289,7 @@ async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId
       const rows = must(
         await db.from('cards').update({ title: otherTitle(card.title) }).eq('id', card.id).select('id'),
       ) as { id: string }[]
-      if (rows.length !== 1) throw new QueryError('edit updated no row')
+      await expectOneRow(db, rows, card.id, 'edit')
       return json(200, { ghost, action, outcome: 'done', card_id: card.id })
     }
     case 'attempt_move':
@@ -269,14 +298,14 @@ async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId
       let rows: { id: string }[]
       if (action === 'attempt_move') {
         const target = moveTarget(world)
-        if (!target) return skipped
+        if (!target) return skipped()
         card = target.card
         const position = await nextPosition(db, target.to)
         rows = must(
           await db.from('cards').update({ column_id: target.to, position }).eq('id', card.id).select('id'),
         ) as { id: string }[]
       } else {
-        if (world.cards.length === 0) return skipped
+        if (world.cards.length === 0) return skipped()
         card = pick(world.cards)
         rows = must(
           await db.from('cards').update({ title: otherTitle(card.title) }).eq('id', card.id).select('id'),
@@ -286,6 +315,8 @@ async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId
         console.error('ghost-tick rls_violation', ghost, action, card.id)
         return json(500, { error: 'rls_violation' })
       }
+      // Zero rows also means "the card is gone". Only a card that still exists was denied by RLS.
+      if (!(await cardExists(db, card.id))) return skipped()
       const logId = must(
         await db.rpc('log_denied_attempt', {
           p_board_id: card.board_id,
