@@ -7,7 +7,10 @@ resource "aws_iam_role" "deploy" {
   name                 = "${var.project}-deploy"
   max_session_duration = 3600
 
-  # Only workflows on main of this repo can assume the role.
+  # Only workflows running on main of this repo can assume the role. The trust checks the ref, not
+  # the workflow file, so any workflow on main qualifies: never grant `id-token: write` to a
+  # workflow triggered by pull_request_target, workflow_run or issue_comment (or any workflow that
+  # runs PR code), since those run on main's ref.
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

@@ -14,8 +14,12 @@ run "site" {
     error_message = "root object"
   }
   assert {
-    condition     = length(aws_cloudfront_distribution.site.custom_error_response) == 2 && alltrue([for r in aws_cloudfront_distribution.site.custom_error_response : contains([403, 404], r.error_code) && r.response_code == 200 && r.response_page_path == "/index.html"])
-    error_message = "SPA fallback for 403 and 404"
+    condition     = length(aws_cloudfront_distribution.site.custom_error_response) == 2 && toset([for r in aws_cloudfront_distribution.site.custom_error_response : r.error_code]) == toset([403, 404]) && alltrue([for r in aws_cloudfront_distribution.site.custom_error_response : r.response_code == 200 && r.response_page_path == "/index.html"])
+    error_message = "SPA fallback for exactly 403 and 404"
+  }
+  assert {
+    condition     = length(jsondecode(aws_s3_bucket_policy.site.policy).Statement) == 1 && jsondecode(aws_s3_bucket_policy.site.policy).Statement[0].Resource == "${aws_s3_bucket.site.arn}/*"
+    error_message = "bucket policy grants objects of this bucket only"
   }
   assert {
     condition     = one(aws_cloudfront_distribution.site.default_cache_behavior).viewer_protocol_policy == "redirect-to-https"

@@ -33,4 +33,16 @@ run "deploy_role" {
     condition     = sort(flatten([[for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "WriteSite"][0].Action])) == tolist(["s3:DeleteObject", "s3:GetObject", "s3:PutObject"])
     error_message = "object actions"
   }
+  assert {
+    condition     = length(jsondecode(aws_iam_role.deploy.assume_role_policy).Statement) == 1
+    error_message = "trust has exactly one statement"
+  }
+  assert {
+    condition     = [for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "ListSite"][0].Resource == aws_s3_bucket.site.arn
+    error_message = "list only this bucket"
+  }
+  assert {
+    condition     = [for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "WriteSite"][0].Resource == "${aws_s3_bucket.site.arn}/*"
+    error_message = "write only objects of this bucket"
+  }
 }
