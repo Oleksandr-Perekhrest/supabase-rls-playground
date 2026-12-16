@@ -57,8 +57,10 @@ export function SignBar({
             onClick={onOpenSidePanel}
             className="inline-flex min-h-6 items-center px-1 font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink"
           >
-            <span aria-hidden="true">{panel ? 'RLS' : 'Activity'}</span>
-            <span aria-hidden="true" className="hidden sm:inline">{panel ? ' & activity' : ''}</span>
+            <span aria-hidden="true">
+              {panel ? 'RLS' : 'Activity'}
+              <span className="hidden sm:inline">{panel ? ' & activity' : ''}</span>
+            </span>
           </button>
         )}
         {isDemoUser(user) && <DemoSwitcher />}

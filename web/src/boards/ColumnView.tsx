@@ -31,6 +31,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
     useSortable({ id: column.id, data: { type: 'column' }, disabled: { draggable: !canEditColumn, droppable: false } })
   const menuRef = useRef<HTMLButtonElement>(null)
   const skipRestore = useRef(false)
+  const titleRef = useRef<HTMLInputElement>(null)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.name)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -140,6 +141,13 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
                 onSelect={() => {
                   skipRestore.current = true // the inline form autofocuses its input
                   add.reset()
+                  // An already open form keeps its input mounted, so autoFocus will not run again.
+                  if (adding) {
+                    requestAnimationFrame(() => {
+                      titleRef.current?.focus()
+                      titleRef.current?.scrollIntoView({ block: 'nearest' })
+                    })
+                  }
                   setAdding(true)
                 }}
               >
@@ -184,8 +192,8 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           onCancel={() => setConfirmDelete(false)}
         />
       )}
-      <div data-testid="column-scroll" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       <ErrorBanner error={rename.error ?? add.error} />
+      <div data-testid="column-scroll" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">
           {cards.length === 0 && <li className="px-1 py-2 text-sm text-muted">No cards yet</li>}
@@ -203,6 +211,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
         (adding ? (
           <form onSubmit={onAdd} className="space-y-2">
             <input
+              ref={titleRef}
               aria-label="Card title"
               required
               autoFocus

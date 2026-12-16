@@ -11,7 +11,7 @@ export const CANNOT_GROUPS: { id: string; actions: Action[]; phrase: string; own
   },
   { id: 'boards', actions: ['board.create', 'board.rename'], phrase: 'create or rename boards' },
   { id: 'board-admin', actions: ['board.delete', 'board.publish'], phrase: 'delete boards or make them public' },
-  { id: 'columns', actions: ['column.create', 'column.edit'], phrase: 'add or rename columns' },
+  { id: 'columns', actions: ['column.create', 'column.edit'], phrase: 'add, rename or move columns' },
   { id: 'column-delete', actions: ['column.delete'], phrase: 'delete columns' },
   { id: 'cards', actions: ['card.create', 'card.edit', 'card.move'], phrase: 'create, edit or move cards' },
   { id: 'card-delete', actions: ['card.delete'], phrase: 'delete cards', ownPhrase: "delete others' cards" },

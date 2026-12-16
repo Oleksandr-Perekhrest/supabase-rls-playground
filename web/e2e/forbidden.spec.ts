@@ -246,3 +246,17 @@ test('a forbidden column drag snaps back and is explained', async ({ page }) => 
   await expect(panel).toContainText('columns_update')
   await expect.poll(order, { timeout: 3000 }).toEqual(before)
 })
+
+test('a narrow screen offers forbidden mode in the drawer when the rail is hidden', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('side-panel-hidden', '1'))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  await page.getByRole('button', { name: 'RLS & activity' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Side panel' })
+  await expect(drawer.getByLabel('Try forbidden actions')).toBeVisible()
+  await drawer.getByLabel('Try forbidden actions').check()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
+})

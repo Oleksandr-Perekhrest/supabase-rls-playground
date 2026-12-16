@@ -23,6 +23,8 @@ import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyb
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
+import { useMediaQuery } from '../shell/useMediaQuery'
+import { makeAnnouncements, screenReaderInstructions } from './announcements'
 import { CardDialog } from '../cards/CardDialog'
 import { useMembers, useMyRole } from '../teams/api'
 import {
@@ -171,12 +173,14 @@ function BoardView({ board }: { board: Board }) {
   const [addingColumn, setAddingColumn] = useState(false)
   const [columnName, setColumnName] = useState('')
 
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     // Enter stays free so a focused card opens its dialog; Space picks the card up.
     useSensor(KeyboardSensor, {
       coordinateGetter: keyboardCoordinates,
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'] },
+      scrollBehavior: reduceMotion ? 'auto' : 'smooth',
     }),
   )
 
@@ -472,6 +476,14 @@ function BoardView({ board }: { board: Board }) {
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
         onDragCancel={endDrag}
+        accessibility={{
+          announcements: makeAnnouncements(() => ({
+            cards: cards.data ?? [],
+            columns: columns.data ?? [],
+            lists: draft,
+          })),
+          screenReaderInstructions,
+        }}
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {moreRight && (
@@ -525,7 +537,7 @@ function BoardView({ board }: { board: Board }) {
             ) : null)}
         </div>
         </div>
-        <DragOverlay>
+        <DragOverlay dropAnimation={reduceMotion ? null : undefined}>
           {activeCard ? (
             <div data-testid="drag-overlay" className="rotate-2 shadow-xl motion-reduce:rotate-0">
               <CardFace title={activeCard.title} assigneeName={nameOf(activeCard.assignee_id)} />

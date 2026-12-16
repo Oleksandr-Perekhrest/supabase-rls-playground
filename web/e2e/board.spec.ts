@@ -287,6 +287,12 @@ test('column menu offers Add card', async ({ page }) => {
   const input = region.getByRole('textbox', { name: 'Card title' })
   await expect(input).toBeFocused()
   await expect(input).toBeInViewport()
+  // Choosing it again while the form is open keeps focus on the input.
+  await input.blur()
+  await region.getByRole('button', { name: 'Column menu' }).click()
+  await region.getByRole('menuitem', { name: 'Add card' }).click()
+  await expect(input).toBeFocused()
+  await expect(input).toBeInViewport()
   await input.fill('From menu')
   await input.press('Enter')
   await expect(region.getByTestId('card').filter({ hasText: 'From menu' })).toBeVisible()
