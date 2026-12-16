@@ -1,25 +1,24 @@
 import { Outlet } from 'react-router'
-import { RlsPanel } from '../demo/RlsPanel'
 import { usePanelPinned } from '../demo/prefs'
 import { isDemoUser } from '../demo/session'
-import { ProfileMenu } from './ProfileMenu'
+import { Rail } from '../shell/Rail'
+import { SignBar } from '../shell/SignBar'
+import { useCurrentRoute } from '../shell/useCurrentRoute'
 import { useAuth } from './useAuth'
 
 export function AppLayout() {
   const { user } = useAuth()
   const [pinned] = usePanelPinned()
+  const { teamId, boardId } = useCurrentRoute()
   return (
-    <>
-      <header className="flex items-center justify-between border-b border-gray-200 px-6 py-3">
-        <span className="font-semibold">Team Kanban</span>
-        <ProfileMenu />
-      </header>
-      <div className="flex">
-        <div className="min-w-0 flex-1">
+    <div className="flex h-dvh flex-col bg-ground text-ink">
+      <SignBar />
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-auto">
           <Outlet />
         </div>
-        {(isDemoUser(user) || pinned) && <RlsPanel />}
+        <Rail panel={isDemoUser(user) || pinned} boardId={boardId} teamId={teamId} />
       </div>
-    </>
+    </div>
   )
 }

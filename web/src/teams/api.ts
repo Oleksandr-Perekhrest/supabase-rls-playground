@@ -34,14 +34,15 @@ export function useTeams() {
   })
 }
 
-export function useTeam(teamId: string) {
+export function useTeam(teamId: string | null) {
   return useQuery({
     queryKey: ['team', teamId],
+    enabled: teamId !== null,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('teams')
         .select('id, name, is_demo')
-        .eq('id', teamId)
+        .eq('id', teamId!)
         .maybeSingle()
       if (error) throw error
       return data

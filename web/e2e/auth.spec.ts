@@ -37,7 +37,7 @@ test('edit display name persists after reload', async ({ page }) => {
   await signUp(page, 'Carol E2E')
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('menuitem', { name: 'Edit display name' }).click()
-  await page.getByLabel('Display name').fill('Renamed')
+  await page.getByLabel('Display name', { exact: true }).fill('Renamed')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: 'Account' })).toContainText('Renamed')
   await page.reload()

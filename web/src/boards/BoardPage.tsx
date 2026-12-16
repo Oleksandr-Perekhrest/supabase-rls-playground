@@ -29,7 +29,6 @@ import {
   useColumns,
   type Board,
 } from './api'
-import { ActivityFeed } from './ActivityFeed'
 import { ColumnView } from './ColumnView'
 import { cardsInColumn, planMove } from './moves'
 import { useBoardRealtime } from './useBoardRealtime'
@@ -335,7 +334,6 @@ function BoardView({ board }: { board: Board }) {
             ))}
         </div>
       </DndContext>
-      <ActivityFeed boardId={board.id} teamId={board.team_id} />
       </div>
       {openCardId && (
         <CardDialog

@@ -1,0 +1,65 @@
+import { expect, test } from '@playwright/test'
+import { demoLogin } from './demo'
+import { signUp } from './helpers'
+
+test('demo user switches identity from the sign bar', async ({ page }) => {
+  await demoLogin(page, 'Bob (member)')
+  await expect(page.getByRole('button', { name: /^Account: Bob/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Switch demo user' }).click()
+  await page.getByRole('menuitem', { name: 'Victor (viewer)' }).click()
+  await expect(page.getByRole('button', { name: /^Account: Victor/ })).toBeVisible()
+})
+
+test('route trail links back to the team', async ({ page }) => {
+  await demoLogin(page, 'Bob (member)')
+  await page.getByRole('link', { name: 'Acme Demo Team' }).click()
+  await page.getByRole('link', { name: 'Product Launch' }).click()
+  await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+  const trail = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(trail.getByText('Product Launch')).toHaveAttribute('aria-current', 'page')
+  await trail.getByRole('link', { name: 'Acme Demo Team' }).click()
+  await expect(page).toHaveURL(/\/teams\/[0-9a-f-]{36}$/)
+  await expect(page.getByRole('heading', { name: 'Acme Demo Team' })).toBeVisible()
+})
+
+test('theme toggle persists', async ({ page }) => {
+  await signUp(page, 'Theme User')
+  const html = page.locator('html')
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Switch to light theme' }).click()
+  await expect(html).toHaveAttribute('data-theme', 'light')
+})
+
+test('no stored theme follows the system', async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: 'dark' })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await context.close()
+})
+
+test('unknown route shows a way back', async ({ page }) => {
+  await page.goto('/nope')
+  await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible()
+  await page.getByRole('link', { name: 'Go to the landing page' }).click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('a long board name does not push the identity chip off-screen', async ({ page }) => {
+  await signUp(page, 'Long Name Owner')
+  await page.getByRole('button', { name: 'Create team' }).click()
+  await page.getByLabel('Team name').fill('Long Team')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Long Team' }).click()
+  await page.getByRole('button', { name: 'New board' }).click()
+  await page.getByLabel('Board name').fill('x'.repeat(80))
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'x'.repeat(80) }).click()
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
+  const box = await page.getByRole('button', { name: /^Account/ }).boundingBox()
+  const viewport = page.viewportSize()!
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width)
+})
