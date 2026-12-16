@@ -26,7 +26,7 @@ select vault.update_secret(id, :'secret', 'cron_secret') from vault.secrets wher
 select vault.create_secret(:'secret', 'cron_secret')
   where not exists (select 1 from vault.secrets where name = 'cron_secret');
 SQL
-    echo "Local cron on: ghosts tick every 3 minutes, reset runs daily at 03:01 UTC."
+    echo "Local cron on: ghosts tick every minute, reset runs daily at 03:01 UTC."
     ;;
   off)
     psql_run -c "delete from vault.secrets where name in ('edge_functions_url', 'cron_secret')"

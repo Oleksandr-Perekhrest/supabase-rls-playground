@@ -33,7 +33,7 @@ with Terraform), and everything stays on free tiers.
   [`demo-login`](supabase/functions/demo-login/index.ts),
   [`ghost-tick`](supabase/functions/ghost-tick/index.ts) and
   [`reset-demo`](supabase/functions/reset-demo/index.ts).
-- **pg_cron**: the ghosts every 3 minutes and the daily reset, called through `pg_net`
+- **pg_cron**: the ghosts every minute and the daily reset, called through `pg_net`
   ([`20261214001300_cron.sql`](supabase/migrations/20261214001300_cron.sql)).
 
 ## Try it
@@ -53,7 +53,7 @@ Open the live demo and pick a demo user on the landing page. No signup needed.
   delivers their changes to her tab.
 - **Public boards**: "View a public demo board" on the landing page opens Acme's "Public Roadmap"
   logged out, read-only. This is RLS for the `anon` role.
-- **Ghosts**: every 3 minutes Dan (member) or Olena (viewer) acts on the demo board as a normal user.
+- **Ghosts**: every minute Dan (member) or Olena (viewer) acts on the demo board as a normal user.
   Olena only attempts edits, and the activity feed shows "Olena tried to … — denied by RLS".
 - **Daily reset**: the shared demo world is wiped and reseeded every day at 03:01 UTC. Your own
   teams (after a regular signup) are never touched.
@@ -301,7 +301,7 @@ Everything below stays on free tiers.
 
 | Item | Expected usage | Limit |
 |---|---|---|
-| Ghost Edge Function calls | ~15k/month (every 3 min) | 500k |
+| Ghost Edge Function calls | ~43k/month (every minute) | 500k |
 | Other Edge Function calls | low thousands | — |
 | DB size | < 50 MB (reset daily) | 500 MB |
 | Storage | < 100 MB (1 MB cap, reset daily) | 1 GB |
