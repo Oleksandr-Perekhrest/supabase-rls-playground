@@ -1,12 +1,22 @@
 // ghost-tick: one action by a ghost user on the shared demo world, called by pg_cron (via
 // private.invoke_edge_function) with the shared secret in `x-cron-secret`.
 //
+// Announce -> wait -> act. The ghost picks its target, announces the action on the board's private
+// Realtime channel (topic `board:<id>`, event `live`), waits a random delay while sending a
+// heartbeat every 3 s, performs the action, and ends the signal (`end`, or `denied` for Olena's
+// RLS-rejected attempts). Signals go out through Realtime's HTTP broadcast endpoint with the ghost's
+// own JWT, so the `realtime.messages` policies apply to the ghost like to anyone else. They are
+// cosmetic: a failed broadcast is logged and ignored.
+//
 // Uses ONLY the anon key (spec §4): it signs in as the ghost with DEMO_PASSWORD and acts through
 // the normal API, so RLS applies exactly as it does to a visitor. Dan (member) moves, creates,
 // comments and renames cards. Olena (viewer) attempts a move or an edit: RLS returns zero rows and
 // the denial is recorded with log_denied_attempt. If RLS ever lets her write through, the function
 // fails loudly with `500 rls_violation`. The session is always closed in `finally`, so ticks don't
 // pile up refresh tokens. The password is never logged.
+//
+// Test-only body fields: `delay_ms` (integer 0..10000, replaces the random delay) and `board_id`
+// (uuid of a demo board the ghost can see; the target is chosen only from that board).
 import '@supabase/functions-js/edge-runtime.d.ts'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { isCronRequest } from '../_shared/cron.ts'
@@ -98,8 +108,18 @@ function ownerOf(action: string): Ghost | null {
   return null
 }
 
+interface Choice {
+  ghost: Ghost
+  action: GhostAction
+  delayMs?: number
+  boardId?: string
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MAX_DELAY_MS = 10_000
+
 // Parses the optional test body. Empty or non-JSON → random. Returns null for a bad request.
-function choose(text: string): { ghost: Ghost; action: GhostAction } | null {
+function choose(text: string): Choice | null {
   let body: unknown = {}
   if (text.trim() !== '') {
     try {
@@ -109,18 +129,28 @@ function choose(text: string): { ghost: Ghost; action: GhostAction } | null {
     }
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) body = {}
-  const { ghost, action } = body as { ghost?: unknown; action?: unknown }
+  const { ghost, action, delay_ms, board_id } = body as {
+    ghost?: unknown
+    action?: unknown
+    delay_ms?: unknown
+    board_id?: unknown
+  }
 
   if (ghost !== undefined && (typeof ghost !== 'string' || !GHOSTS.has(ghost))) return null
   if (action !== undefined && (typeof action !== 'string' || ownerOf(action) === null)) return null
+  if (delay_ms !== undefined && (!Number.isInteger(delay_ms) || (delay_ms as number) < 0 || (delay_ms as number) > MAX_DELAY_MS)) {
+    return null
+  }
+  if (board_id !== undefined && (typeof board_id !== 'string' || !UUID.test(board_id))) return null
+  const extra = { delayMs: delay_ms as number | undefined, boardId: (board_id as string | undefined)?.toLowerCase() }
 
   if (ghost !== undefined && action !== undefined) {
     if (!ACTIONS[ghost as Ghost].has(action as string)) return null
-    return { ghost: ghost as Ghost, action: action as GhostAction }
+    return { ghost: ghost as Ghost, action: action as GhostAction, ...extra }
   }
-  if (action !== undefined) return { ghost: ownerOf(action as string)!, action: action as GhostAction }
+  if (action !== undefined) return { ghost: ownerOf(action as string)!, action: action as GhostAction, ...extra }
   const g = (ghost as Ghost | undefined) ?? weighted(GHOST_WEIGHTS)
-  return { ghost: g, action: weighted(ACTION_WEIGHTS[g]) }
+  return { ghost: g, action: weighted(ACTION_WEIGHTS[g]), ...extra }
 }
 
 class QueryError extends Error {}
@@ -207,41 +237,245 @@ function otherTitle(current: string): string {
 
 type Result = Record<string, unknown>
 
-async function create(db: SupabaseClient, world: World, userId: string): Promise<Result> {
-  const ghost = 'dan'
-  if (world.columns.length === 0) return { ghost, action: 'create', outcome: 'skipped' }
-  const column = pick(world.columns)
-  const position = await nextPosition(db, column.id)
-  const inserted = must(
-    await db
-      .from('cards')
-      .insert({ board_id: column.board_id, column_id: column.id, title: pick(TITLES), position })
-      .select('id'),
-  ) as { id: string }[]
-  if (inserted.length !== 1) throw new QueryError('insert returned no row')
-
-  // Keep the ghost's footprint small: delete his oldest cards beyond the cap.
-  const own = must(
-    await db
-      .from('cards')
-      .select('id')
-      .eq('created_by', userId)
-      .in('board_id', world.boardIds)
-      .order('created_at', { ascending: true })
-      .order('id', { ascending: true }),
-  ) as { id: string }[]
-  if (own.length > GHOST_CARD_CAP) {
-    const extra = own.slice(0, own.length - GHOST_CARD_CAP).map((c) => c.id)
-    const deleted = must(await db.from('cards').delete().in('id', extra).select('id')) as { id: string }[]
-    // A visitor may delete one of these cards at the same moment, so fewer rows is fine.
-    if (deleted.length > extra.length) throw new QueryError('cap delete removed more rows than expected')
-  }
-  return { ghost, action: 'create', outcome: 'done', card_id: inserted[0].id }
+// Mirrors LiveMessage in web/src/live/protocol.ts (Deno cannot import web/src).
+type LiveKind = 'card.add' | 'card.edit' | 'card.comment' | 'card.move'
+type LivePhase = 'start' | 'beat' | 'end' | 'denied'
+interface LiveMessage {
+  v: 1
+  sid: string
+  phase: LivePhase
+  kind: LiveKind
+  target: { cardId?: string; columnId?: string; title?: string }
+  actor: { userId: string; name: string; clientId: string; tabId: string; ghost: boolean }
 }
 
-async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId: string): Promise<Response> {
+const HEARTBEAT_MS = 3000
+const DELAYS_MS: Record<GhostAction, [number, number]> = {
+  move: [3000, 5000],
+  attempt_move: [3000, 5000],
+  edit_title: [4000, 7000],
+  attempt_edit: [4000, 7000],
+  create: [4000, 7000],
+  comment: [6000, 10000],
+}
+
+function randomDelay(action: GhostAction): number {
+  const [min, max] = DELAYS_MS[action]
+  return min + Math.floor(Math.random() * (max - min + 1))
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+// A chosen target plus the write that acts on it. Picking happens before announcing; `run` after.
+interface Plan {
+  kind: LiveKind
+  target: LiveMessage['target']
+  run: () => Promise<Result>
+}
+
+// Sends signals as the ghost. Best effort: the broadcast endpoint answers 202 even when RLS refuses
+// the message, so only a receiver can tell whether it was delivered.
+class Signal {
+  private readonly sid = crypto.randomUUID()
+  constructor(
+    private readonly url: string,
+    private readonly anonKey: string,
+    private readonly token: string,
+    private readonly boardId: string,
+    private readonly plan: Plan,
+    private readonly actor: LiveMessage['actor'],
+  ) {}
+
+  async send(phase: LivePhase): Promise<void> {
+    const payload: LiveMessage = {
+      v: 1,
+      sid: this.sid,
+      phase,
+      kind: this.plan.kind,
+      target: this.plan.target,
+      actor: this.actor,
+    }
+    try {
+      const res = await fetch(`${this.url}/realtime/v1/api/broadcast`, {
+        method: 'POST',
+        headers: { apikey: this.anonKey, Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ topic: `board:${this.boardId}`, event: 'live', payload, private: true }],
+        }),
+      })
+      if (!res.ok) console.warn('ghost-tick broadcast failed', phase, res.status)
+      await res.body?.cancel()
+    } catch (e) {
+      console.warn('ghost-tick broadcast failed', phase, e instanceof Error ? e.message : 'unknown error')
+    }
+  }
+
+  // Waits `ms`, sending a heartbeat after every full HEARTBEAT_MS that still leaves time to wait.
+  async wait(ms: number): Promise<void> {
+    let left = ms
+    while (left > 0) {
+      const step = Math.min(HEARTBEAT_MS, left)
+      await sleep(step)
+      left -= step
+      if (left > 0) await this.send('beat')
+    }
+  }
+}
+
+async function planCreate(db: SupabaseClient, world: World, userId: string): Promise<Plan | null> {
+  if (world.columns.length === 0) return null
+  const column = pick(world.columns)
+  return {
+    kind: 'card.add',
+    target: { columnId: column.id },
+    run: async () => {
+      const position = await nextPosition(db, column.id)
+      const inserted = must(
+        await db
+          .from('cards')
+          .insert({ board_id: column.board_id, column_id: column.id, title: pick(TITLES), position })
+          .select('id'),
+      ) as { id: string }[]
+      if (inserted.length !== 1) throw new QueryError('insert returned no row')
+
+      // Keep the ghost's footprint small: delete his oldest cards beyond the cap.
+      const own = must(
+        await db
+          .from('cards')
+          .select('id')
+          .eq('created_by', userId)
+          .in('board_id', world.boardIds)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true }),
+      ) as { id: string }[]
+      if (own.length > GHOST_CARD_CAP) {
+        const extra = own.slice(0, own.length - GHOST_CARD_CAP).map((c) => c.id)
+        const deleted = must(await db.from('cards').delete().in('id', extra).select('id')) as { id: string }[]
+        // A visitor may delete one of these cards at the same moment, so fewer rows is fine.
+        if (deleted.length > extra.length) throw new QueryError('cap delete removed more rows than expected')
+      }
+      return { ghost: 'dan', action: 'create', outcome: 'done', card_id: inserted[0].id }
+    },
+  }
+}
+
+async function planFor(db: SupabaseClient, world: World, ghost: Ghost, action: GhostAction, userId: string): Promise<Plan | null> {
+  switch (action) {
+    case 'move': {
+      const target = moveTarget(world)
+      if (!target) return null
+      return {
+        kind: 'card.move',
+        target: { cardId: target.card.id, title: target.card.title },
+        run: async () => {
+          const position = await nextPosition(db, target.to)
+          const rows = must(
+            await db.from('cards').update({ column_id: target.to, position }).eq('id', target.card.id).select('id'),
+          ) as { id: string }[]
+          await expectOneRow(db, rows, target.card.id, 'move')
+          return {
+            ghost,
+            action,
+            outcome: 'done',
+            card_id: target.card.id,
+            from_column: target.card.column_id,
+            to_column: target.to,
+          }
+        },
+      }
+    }
+    case 'create':
+      return planCreate(db, world, userId)
+    case 'comment': {
+      if (world.cards.length === 0) return null
+      const card = pick(world.cards)
+      return {
+        kind: 'card.comment',
+        target: { cardId: card.id, title: card.title },
+        run: async () => {
+          const rows = must(
+            await db.from('card_comments').insert({ card_id: card.id, body: pick(COMMENTS) }).select('id'),
+          ) as { id: string }[]
+          if (rows.length !== 1) throw new QueryError('comment insert returned no row')
+          return { ghost, action, outcome: 'done', card_id: card.id }
+        },
+      }
+    }
+    case 'edit_title': {
+      const candidates = world.cards.filter((c) => c.created_by === userId)
+      if (candidates.length === 0) return planCreate(db, world, userId)
+      const card = pick(candidates)
+      return {
+        kind: 'card.edit',
+        target: { cardId: card.id, title: card.title },
+        run: async () => {
+          const rows = must(
+            await db.from('cards').update({ title: otherTitle(card.title) }).eq('id', card.id).select('id'),
+          ) as { id: string }[]
+          await expectOneRow(db, rows, card.id, 'edit')
+          return { ghost, action, outcome: 'done', card_id: card.id }
+        },
+      }
+    }
+    case 'attempt_move':
+    case 'attempt_edit': {
+      let card: Card
+      let attempt: () => Promise<{ id: string }[]>
+      if (action === 'attempt_move') {
+        const target = moveTarget(world)
+        if (!target) return null
+        card = target.card
+        attempt = async () => {
+          const position = await nextPosition(db, target.to)
+          return must(
+            await db.from('cards').update({ column_id: target.to, position }).eq('id', target.card.id).select('id'),
+          ) as { id: string }[]
+        }
+      } else {
+        if (world.cards.length === 0) return null
+        const picked = pick(world.cards)
+        card = picked
+        attempt = async () =>
+          must(
+            await db.from('cards').update({ title: otherTitle(picked.title) }).eq('id', picked.id).select('id'),
+          ) as { id: string }[]
+      }
+      return {
+        kind: action === 'attempt_move' ? 'card.move' : 'card.edit',
+        target: { cardId: card.id, title: card.title },
+        run: async () => {
+          const rows = await attempt()
+          if (rows.length > 0) {
+            console.error('ghost-tick rls_violation', ghost, action, card.id)
+            return { error: 'rls_violation' }
+          }
+          // Zero rows also means "the card is gone". Only a card that still exists was denied by RLS.
+          if (!(await cardExists(db, card.id))) return { ghost, action, outcome: 'skipped' }
+          const logId = must(
+            await db.rpc('log_denied_attempt', {
+              p_board_id: card.board_id,
+              p_action: action === 'attempt_move' ? 'card.move' : 'card.edit',
+              p_details: { title: card.title },
+            }),
+          ) as string
+          return { ghost, action, outcome: 'denied', card_id: card.id, log_id: logId }
+        },
+      }
+    }
+  }
+}
+
+interface Session {
+  url: string
+  anonKey: string
+  token: string
+  userId: string
+}
+
+async function act(db: SupabaseClient, session: Session, choice: Choice): Promise<Response> {
+  const { ghost, action } = choice
   try {
-    return await actOnWorld(db, ghost, action, userId)
+    return await actOnWorld(db, session, choice)
   } catch (e) {
     if (e instanceof TargetGone) {
       // Logged, so a constant FK error (a bug, not a race) shows up in the function logs.
@@ -252,84 +486,47 @@ async function act(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId
   }
 }
 
-async function actOnWorld(db: SupabaseClient, ghost: Ghost, action: GhostAction, userId: string): Promise<Response> {
-  const world = await loadWorld(db)
+async function actOnWorld(db: SupabaseClient, session: Session, choice: Choice): Promise<Response> {
+  const { ghost, action, boardId } = choice
+  const { userId } = session
+  let world = await loadWorld(db)
+  if (boardId !== undefined) {
+    if (!world.boardIds.includes(boardId)) return json(400, { error: 'bad_request' })
+    world = {
+      boardIds: [boardId],
+      columns: world.columns.filter((c) => c.board_id === boardId),
+      cards: world.cards.filter((c) => c.board_id === boardId),
+    }
+  }
   const skipped = () => json(200, { ghost, action, outcome: 'skipped' })
   if (world.boardIds.length === 0) return skipped()
 
-  switch (action) {
-    case 'move': {
-      const target = moveTarget(world)
-      if (!target) return skipped()
-      const position = await nextPosition(db, target.to)
-      const rows = must(
-        await db.from('cards').update({ column_id: target.to, position }).eq('id', target.card.id).select('id'),
-      ) as { id: string }[]
-      await expectOneRow(db, rows, target.card.id, 'move')
-      return json(200, {
-        ghost,
-        action,
-        outcome: 'done',
-        card_id: target.card.id,
-        from_column: target.card.column_id,
-        to_column: target.to,
-      })
-    }
-    case 'create':
-      return json(200, await create(db, world, userId))
-    case 'comment': {
-      if (world.cards.length === 0) return skipped()
-      const card = pick(world.cards)
-      const rows = must(
-        await db.from('card_comments').insert({ card_id: card.id, body: pick(COMMENTS) }).select('id'),
-      ) as { id: string }[]
-      if (rows.length !== 1) throw new QueryError('comment insert returned no row')
-      return json(200, { ghost, action, outcome: 'done', card_id: card.id })
-    }
-    case 'edit_title': {
-      const candidates = world.cards.filter((c) => c.created_by === userId)
-      if (candidates.length === 0) return json(200, await create(db, world, userId))
-      const card = pick(candidates)
-      const rows = must(
-        await db.from('cards').update({ title: otherTitle(card.title) }).eq('id', card.id).select('id'),
-      ) as { id: string }[]
-      await expectOneRow(db, rows, card.id, 'edit')
-      return json(200, { ghost, action, outcome: 'done', card_id: card.id })
-    }
-    case 'attempt_move':
-    case 'attempt_edit': {
-      let card: Card
-      let rows: { id: string }[]
-      if (action === 'attempt_move') {
-        const target = moveTarget(world)
-        if (!target) return skipped()
-        card = target.card
-        const position = await nextPosition(db, target.to)
-        rows = must(
-          await db.from('cards').update({ column_id: target.to, position }).eq('id', card.id).select('id'),
-        ) as { id: string }[]
-      } else {
-        if (world.cards.length === 0) return skipped()
-        card = pick(world.cards)
-        rows = must(
-          await db.from('cards').update({ title: otherTitle(card.title) }).eq('id', card.id).select('id'),
-        ) as { id: string }[]
-      }
-      if (rows.length > 0) {
-        console.error('ghost-tick rls_violation', ghost, action, card.id)
-        return json(500, { error: 'rls_violation' })
-      }
-      // Zero rows also means "the card is gone". Only a card that still exists was denied by RLS.
-      if (!(await cardExists(db, card.id))) return skipped()
-      const logId = must(
-        await db.rpc('log_denied_attempt', {
-          p_board_id: card.board_id,
-          p_action: action === 'attempt_move' ? 'card.move' : 'card.edit',
-          p_details: { title: card.title },
-        }),
-      ) as string
-      return json(200, { ghost, action, outcome: 'denied', card_id: card.id, log_id: logId })
-    }
+  const plan = await planFor(db, world, ghost, action, userId)
+  if (!plan) return skipped()
+
+  const planBoard = plan.target.cardId
+    ? world.cards.find((c) => c.id === plan.target.cardId)!.board_id
+    : world.columns.find((c) => c.id === plan.target.columnId)!.board_id
+  const profile = must(await db.from('profiles').select('display_name').eq('id', userId)) as { display_name: string }[]
+  const name = profile[0]?.display_name ?? ghost
+  const signal = new Signal(session.url, session.anonKey, session.token, planBoard, plan, {
+    userId,
+    name,
+    clientId: `ghost:${ghost}`,
+    tabId: `ghost:${ghost}`,
+    ghost: true,
+  })
+
+  let final: LivePhase = 'end'
+  await signal.send('start')
+  try {
+    await signal.wait(choice.delayMs ?? randomDelay(action))
+    const result = await plan.run()
+    if (result.error === 'rls_violation') return json(500, result)
+    if (result.outcome === 'denied') final = 'denied'
+    return json(200, result)
+  } finally {
+    await signal.send(final)
   }
 }
 
@@ -353,11 +550,11 @@ Deno.serve(async (req) => {
   const db = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
     const { data, error } = await db.auth.signInWithPassword({ email: `${ghost}@demo.local`, password })
-    if (error || !data.user) {
+    if (error || !data.user || !data.session) {
       console.error('ghost-tick sign-in failed', ghost, error?.message)
       return json(502, { error: 'ghost_login_failed' })
     }
-    return await act(db, ghost, action, data.user.id)
+    return await act(db, { url, anonKey, token: data.session.access_token, userId: data.user.id }, choice)
   } catch (e) {
     console.error('ghost-tick failed', ghost, action, e instanceof Error ? e.message : 'unknown error')
     return json(500, { error: 'ghost_failed' })

@@ -207,13 +207,16 @@ docs/              specs, plans, RLS explainer
 
 | Item | Expected usage | Limit |
 |---|---|---|
-| Ghost Edge Function calls | ~15k/month (every 3 min) | 500k |
+| Ghost Edge Function calls | ~43k/month (every minute) | 500k |
 | Other Edge Function calls | low thousands | — |
 | DB size | < 50 MB (reset daily) | 500 MB |
 | Storage | < 100 MB (1 MB cap, reset daily) | 1 GB |
-| Realtime connections | handful | 200 |
+| Realtime connections | handful | 200 concurrent peak |
+| Realtime messages | ~0.2M/month from ghosts (start, 1 to 3 beats and end per tick, about 4 per minute, plus a few per visitor) | 2M/month (also 100 messages/s) |
 | CloudFront | ≪ 1 GB/month | 1 TB always free |
 | S3 | few MB | pennies (credits, then Paid plan) |
+
+Realtime quotas confirmed on 2026-12-16 from https://supabase.com/pricing (200 concurrent peak connections, 2 million messages per month on the Free plan) and https://supabase.com/docs/guides/realtime/limits (200 concurrent connections, 100 messages per second). Each delivered copy of a broadcast counts as a message, so viewers multiply the ghost traffic; with a handful of viewers the total stays well under the quota.
 
 ## 10. Suggested build order (for the plan)
 
