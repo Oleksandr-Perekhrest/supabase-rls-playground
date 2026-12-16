@@ -23,24 +23,59 @@ export function applyMove(cards: Card[], cardId: string, columnId: string, posit
     .sort((a, b) => a.position - b.position)
 }
 
+/** Column id to the ordered card ids in it: the drag draft. */
+export type Lists = Record<string, string[]>
+
+/** The current order of every column; columns without cards get an empty list. */
+export function toLists(cards: Card[], columnIds: string[]): Lists {
+  return Object.fromEntries(columnIds.map((id) => [id, cardsInColumn(cards, id).map((c) => c.id)]))
+}
+
+/** The draft column holding `id`. */
+export function columnOf(lists: Lists, id: string): string | undefined {
+  return Object.keys(lists).find((col) => lists[col]!.includes(id))
+}
+
 /**
- * Where a dropped card lands. `index` is the final index in the target column's list
- * without the moved card. Returns null when nothing changes (same column, same slot).
+ * Moves `activeId` next to the card it is over (after it when `below`), or to the end of
+ * the column it is over. Returns null when nothing changes.
  */
-export function planMove(
-  cards: Card[],
-  cardId: string,
-  targetColumnId: string,
-  index: number,
-): { columnId: string; position: number } | null {
-  const moved = cards.find((c) => c.id === cardId)
-  if (!moved) return null
-  const column = cards
-    .filter((c) => c.column_id === targetColumnId)
-    .sort((a, b) => a.position - b.position)
-  if (moved.column_id === targetColumnId && column.findIndex((c) => c.id === cardId) === index) {
-    return null
+export function moveOver(
+  lists: Lists,
+  activeId: string,
+  over: { id: string; type: 'card' | 'column' },
+  below: boolean,
+): Lists | null {
+  if (over.id === activeId) return null
+  const from = columnOf(lists, activeId)
+  const to = over.type === 'column' ? over.id : columnOf(lists, over.id)
+  if (from === undefined || to === undefined || !(to in lists)) return null
+  const target = lists[to]!.filter((id) => id !== activeId)
+  const index = over.type === 'column' ? target.length : target.indexOf(over.id) + (below ? 1 : 0)
+  target.splice(index, 0, activeId)
+  if (from === to && target.every((id, i) => lists[to]![i] === id)) return null
+  const next = { ...lists, [to]: target }
+  if (from !== to) next[from] = lists[from]!.filter((id) => id !== activeId)
+  return next
+}
+
+/**
+ * Where the dragged card lands, given the draft order. Neighbour positions are read from the
+ * current `cards`, so a draft built before a realtime refetch still yields a valid position.
+ * Returns null when the card keeps its column and its place between the same neighbours.
+ */
+export function dropPlan(cards: Card[], lists: Lists, activeId: string): { columnId: string; position: number } | null {
+  const moved = cards.find((c) => c.id === activeId)
+  const columnId = columnOf(lists, activeId)
+  if (!moved || columnId === undefined) return null
+  const positions = new Map(cards.map((c) => [c.id, c.position]))
+  const present = lists[columnId]!.filter((id) => id === activeId || positions.has(id))
+  const index = present.indexOf(activeId)
+  const siblings = present.filter((id) => id !== activeId).map((id) => positions.get(id)!)
+  if (moved.column_id === columnId) {
+    const before = siblings[index - 1]
+    const after = siblings[index]
+    if ((before === undefined || before < moved.position) && (after === undefined || moved.position < after)) return null
   }
-  const siblings = column.filter((c) => c.id !== cardId).map((c) => c.position)
-  return { columnId: targetColumnId, position: positionForDrop(siblings, index) }
+  return { columnId, position: positionForDrop(siblings, index) }
 }

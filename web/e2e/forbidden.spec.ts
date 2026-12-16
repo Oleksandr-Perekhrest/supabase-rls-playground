@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { demoLogin } from './demo'
 import { inviteAndJoin, signUp } from './helpers'
 
@@ -7,6 +7,12 @@ async function openProductLaunch(page: Page) {
   await page.getByRole('link', { name: 'Acme Demo Team' }).click()
   await page.getByRole('link', { name: 'Product Launch' }).click()
   await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+}
+
+async function center(target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  const b = (await target.boundingBox())!
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y, bottom: b.y + b.height }
 }
 
 async function addCard(page: Page, column: string, title: string) {
@@ -184,4 +190,32 @@ test('forbidden mode stops counting while the panel is hidden', async ({ page })
   await expect(page.getByRole('button', { name: 'Add card' })).toHaveCount(0)
   await page.getByRole('button', { name: 'RLS & activity' }).click()
   await expect(page.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
+})
+
+test('a forbidden card drag snaps back and is explained', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  await page.getByLabel('Try forbidden actions').check()
+  const todo = page.getByRole('region', { name: 'To do' })
+  const doing = page.getByRole('region', { name: 'In progress' })
+  const card = todo.getByTestId('card').first()
+  const title = (await card.innerText()).split('\n')[0]!
+  const upper = await center(doing.getByTestId('card').nth(0))
+  const lower = await center(doing.getByTestId('card').nth(1))
+
+  const from = await center(card)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x, from.y - 10, { steps: 3 })
+  await page.mouse.move(upper.x, (upper.bottom + lower.top) / 2, { steps: 20 })
+  await page.mouse.up()
+
+  const panel = page.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('Move cards')
+  // OUTCOME_TEXT.filtered in src/demo/explain.ts (Playwright cannot import src: its JSON needs import attributes).
+  await expect(panel).toContainText("Filtered out by RLS: 0 rows affected. You can't see or touch this row.")
+  await expect(panel).toContainText('cards_update')
+  await expect(todo.getByTestId('card').first()).toContainText(title, { timeout: 3000 })
+  await expect(doing.getByTestId('card').filter({ hasText: title })).toHaveCount(0, { timeout: 3000 })
 })

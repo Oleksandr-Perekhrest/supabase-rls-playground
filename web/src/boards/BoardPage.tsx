@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
+  closestCorners,
   DndContext,
   DragOverlay,
   KeyboardSensor,
+  MeasuringStrategy,
   PointerSensor,
   pointerWithin,
-  rectIntersection,
   useSensor,
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
-import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
@@ -30,22 +33,63 @@ import {
   useCards,
   useColumns,
   type Board,
+  type Card,
 } from './api'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu'
 import { buttonClass, fieldClass, labelClass } from '../ui/styles'
 import { CardFace } from './CardFace'
 import { ColumnView } from './ColumnView'
-import { cardsInColumn, planMove } from './moves'
+import { applyMove, cardsInColumn, columnOf, dropPlan, moveOver, toLists, type Lists } from './moves'
 import { useBoardRealtime } from './useBoardRealtime'
 
-// Prefer the card under the pointer, then the column, so empty columns are valid drop targets.
-const collision: CollisionDetection = (args) => {
+type CollisionArgs = Parameters<CollisionDetection>[0]
+
+const typeOf = (args: CollisionArgs, id: UniqueIdentifier) =>
+  args.droppableContainers.find((c) => c.id === id)?.data.current?.type as string | undefined
+
+/**
+ * Card drags, after dnd-kit's MultipleContainers example. The card under the pointer wins.
+ * Inside a column, a pointer between cards resolves to a neighbouring card (never to the
+ * column, which would flicker the draft); below the last card or in an empty column it
+ * resolves to the column, so the card lands last. Elsewhere the last target is kept.
+ */
+function cardCollision(args: CollisionArgs, lastOver: UniqueIdentifier | null) {
+  const pointer = args.pointerCoordinates
+  // The keyboard sensor moves the collision rect onto the next card and has no pointer.
+  if (!pointer) return closestCorners(args)
   const hits = pointerWithin(args)
-  const card = hits.find((h) => args.droppableContainers.find((c) => c.id === h.id)?.data.current?.type === 'card')
+  const card = hits.find((h) => typeOf(args, h.id) === 'card')
   if (card) return [card]
-  if (hits.length > 0) return hits
-  return rectIntersection(args)
+  const column = hits.find((h) => typeOf(args, h.id) === 'column')
+  if (column) {
+    const box = args.droppableRects.get(column.id)!
+    const rects = args.droppableContainers.flatMap((c) => {
+      const rect = args.droppableRects.get(c.id)
+      return c.data.current?.type === 'card' && rect && rect.left < box.right && rect.right > box.left
+        ? [{ id: c.id, rect }]
+        : []
+    })
+    // Beside a card, in the column's side padding.
+    const beside = rects.find((c) => c.rect.top <= pointer.y && pointer.y < c.rect.bottom)
+    if (beside) return [{ id: beside.id }]
+    const below = rects.filter((c) => c.rect.top > pointer.y).sort((a, b) => a.rect.top - b.rect.top)
+    if (below.length === 0) return [{ id: column.id }]
+    const above = rects.filter((c) => c.rect.bottom <= pointer.y).sort((a, b) => b.rect.bottom - a.rect.bottom)
+    if (above.length === 0) return [{ id: below[0]!.id }]
+    // In a gap: take the neighbour on the dragged card's side, so a same-column drop lands in this gap.
+    const activeRect = args.droppableRects.get(args.active.id)
+    const fromBelow = activeRect ? activeRect.top > pointer.y : true
+    return [{ id: fromBelow ? below[0]!.id : above[0]!.id }]
+  }
+  if (lastOver !== null && args.droppableRects.has(lastOver)) return [{ id: lastOver }]
+  return closestCorners(args)
+}
+
+/** Whether the dragged card's centre is below the centre of what it is over. */
+function isBelow({ active, over }: DragOverEvent): boolean {
+  const rect = active.rect.current.translated
+  return rect && over ? rect.top + rect.height / 2 > over.rect.top + over.rect.height / 2 : false
 }
 
 export function BoardPage() {
@@ -74,6 +118,11 @@ function BoardView({ board }: { board: Board }) {
   const cards = useCards(board.id)
   const { move } = useBoardMutations(board.id)
   const [activeId, setActiveId] = useState<string | null>(null)
+  // The drag draft: local column order while a card is dragged. Server data applies on drop or cancel.
+  const [draft, setDraftState] = useState<Lists | null>(null)
+  const draftRef = useRef<Lists | null>(null)
+  const lastOver = useRef<UniqueIdentifier | null>(null)
+  const collision = useCallback<CollisionDetection>((args) => cardCollision(args, lastOver.current), [])
   const [copied, setCopied] = useState(false)
   const linkRef = useRef<HTMLInputElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -146,43 +195,70 @@ function BoardView({ board }: { board: Board }) {
     }
   }
 
+  function setDraft(next: Lists | null) {
+    draftRef.current = next
+    setDraftState(next)
+  }
+
+  function endDrag() {
+    setActiveId(null)
+    setDraft(null)
+    lastOver.current = null
+  }
+
   function onDragStart(e: DragStartEvent) {
+    lastOver.current = null
     setActiveId(String(e.active.id))
+    if (e.active.data.current?.type === 'card' && cards.data && columns.data) {
+      setDraft(toLists(cards.data, columns.data.map((c) => c.id)))
+    }
+  }
+
+  function onDragOver(e: DragOverEvent) {
+    const { active, over } = e
+    if (over) lastOver.current = over.id
+    const current = draftRef.current
+    if (!over || !current || active.data.current?.type !== 'card') return
+    const overType = over.data.current?.type
+    if (overType !== 'card' && overType !== 'column') return
+    const id = String(active.id)
+    const overId = String(over.id)
+    const overColumn = overType === 'column' ? overId : columnOf(current, overId)
+    // Within one column the sortable strategy already shows the shift; the draft only changes across columns.
+    if (overColumn === undefined || overColumn === columnOf(current, id)) return
+    const next = moveOver(current, id, { id: overId, type: overType }, isBelow(e))
+    if (next) setDraft(next)
   }
 
   function onDragEnd(e: DragEndEvent) {
-    setActiveId(null)
     const { active, over } = e
-    if (!over || !cards.data) return
-    const activeId = String(active.id)
-    const moved = cards.data.find((c) => c.id === activeId)
-    if (!moved) return
-    const overId = String(over.id)
-    let columnId: string
-    let index: number
-    if (over.data.current?.type === 'column') {
-      columnId = overId
-      index = cards.data.filter((c) => c.column_id === columnId && c.id !== activeId).length
-    } else {
-      const target = cards.data.find((c) => c.id === overId)
-      if (!target) return
-      columnId = target.column_id
-      const list = cards.data
-        .filter((c) => c.column_id === columnId)
-        .sort((a, b) => a.position - b.position)
-      const overIndex = list.findIndex((c) => c.id === overId)
-      if (columnId === moved.column_id) {
-        // Same column: the card takes the slot of the card it was dropped on.
-        index = overIndex
+    const current = draftRef.current
+    const id = String(active.id)
+    const overType = over?.data.current?.type
+    if (over && current && cards.data && active.data.current?.type === 'card' && (overType === 'card' || overType === 'column')) {
+      const overId = String(over.id)
+      let lists = current
+      const from = columnOf(current, id)
+      if (overType === 'card' && from !== undefined && from === columnOf(current, overId)) {
+        // Same column: sortable semantics, matching the shift the user saw.
+        const list = current[from]!
+        lists = { ...current, [from]: arrayMove(list, list.indexOf(id), list.indexOf(overId)) }
       } else {
-        const rect = active.rect.current.translated
-        const below = rect ? rect.top + rect.height / 2 > over.rect.top + over.rect.height / 2 : false
-        index = overIndex + (below ? 1 : 0)
+        lists = moveOver(current, id, { id: overId, type: overType }, isBelow(e)) ?? current
+      }
+      const plan = dropPlan(cards.data, lists, id)
+      if (plan) {
+        const key = ['cards', board.id]
+        const previous = qc.getQueryData<Card[]>(key)
+        // Synchronous, before the draft clears: onMutate awaits cancelQueries, which would flash the old order.
+        qc.setQueryData<Card[]>(key, (old) => old && applyMove(old, id, plan.columnId, plan.position))
+        move.mutate(
+          { cardId: id, columnId: plan.columnId, position: plan.position },
+          { onError: () => qc.setQueryData(key, previous) },
+        )
       }
     }
-    const plan = planMove(cards.data, activeId, columnId, index)
-    if (!plan) return
-    move.mutate({ cardId: activeId, columnId: plan.columnId, position: plan.position })
+    endDrag()
   }
 
   function submit(e: FormEvent, fn: () => void) {
@@ -210,6 +286,12 @@ function BoardView({ board }: { board: Board }) {
   }, [addingColumn])
 
   const activeCard = activeId ? cards.data?.find((c) => c.id === activeId) : undefined
+  const byId = new Map(cards.data?.map((c) => [c.id, c]))
+  // While dragging, columns follow the draft; ids deleted mid-drag are skipped.
+  const columnCards = (columnId: string): Card[] =>
+    draft
+      ? (draft[columnId] ?? []).flatMap((cardId) => byId.get(cardId) ?? [])
+      : cardsInColumn(cards.data ?? [], columnId)
   const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
     <>
@@ -335,9 +417,11 @@ function BoardView({ board }: { board: Board }) {
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
         onDragStart={onDragStart}
+        onDragOver={onDragOver}
         onDragEnd={onDragEnd}
-        onDragCancel={() => setActiveId(null)}
+        onDragCancel={endDrag}
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {moreRight && (
@@ -353,7 +437,7 @@ function BoardView({ board }: { board: Board }) {
               key={column.id}
               boardId={board.id}
               column={column}
-              cards={cardsInColumn(cards.data ?? [], column.id)}
+              cards={columnCards(column.id)}
               role={role}
               memberNames={memberNames}
               onOpenCard={(cardId) => setSearchParams({ card: cardId })}
