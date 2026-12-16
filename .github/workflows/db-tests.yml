@@ -24,8 +24,14 @@ jobs:
         with:
           version: 3.6.0  # pinned: "latest" hits the GitHub API rate limit
 
+      - name: Diagnose ports (temporary)
+        run: |
+          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports
+          sudo ss -tanp | grep -E ':543[0-9][0-9]\b' || echo "nothing on 543xx"
+          docker ps -a
+
       - name: Start local database
-        run: supabase db start
+        run: supabase db start || { echo "--- after failure"; sudo ss -tanp | grep -E ':543[0-9][0-9]\b'; docker ps -a; exit 1; }
 
       - name: Apply migrations and seed
         run: supabase db reset
