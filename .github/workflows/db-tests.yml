@@ -24,14 +24,15 @@ jobs:
         with:
           version: 3.6.0  # pinned: "latest" hits the GitHub API rate limit
 
-      - name: Diagnose ports (temporary)
-        run: |
-          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports
-          sudo ss -tanp | grep -E ':543[0-9][0-9]\b' || echo "nothing on 543xx"
-          docker ps -a
+      # Supabase's ports (54320-54329) sit inside Linux's ephemeral range (32768-60999). The image
+      # pulls just before the containers start open many outbound connections, and one can hold
+      # 54322 (or a neighbour) in TIME_WAIT, so binding it fails with "address already in use".
+      # Reserving the range keeps the kernel from handing these ports to outbound sockets.
+      - name: Reserve Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
 
       - name: Start local database
-        run: supabase db start || { echo "--- after failure"; sudo ss -tanp | grep -E ':543[0-9][0-9]\b'; docker ps -a; exit 1; }
+        run: supabase db start
 
       - name: Apply migrations and seed
         run: supabase db reset
