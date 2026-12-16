@@ -89,3 +89,11 @@ test('no access claim is made while the members load', async ({ page }) => {
   await expect(page.getByText(/^As Bob.*\(member\) you cannot/)).toBeVisible()
   await expect(page.getByText(/not a member/i)).toHaveCount(0)
 })
+
+test('demo mark logs out and returns to the start', async ({ page }) => {
+  await demoLogin(page, 'Bob (member)')
+  await page.getByRole('button', { name: 'Team Kanban: log out and return to the start' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('button', { name: 'Log in as Bob (member)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Account' })).toHaveCount(0)
+})

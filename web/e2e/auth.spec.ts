@@ -147,3 +147,9 @@ test("the next user in the same tab never sees the previous user's team list", a
     await otherCtx.close()
   }
 })
+
+test('sign up offers GitHub', async ({ page }) => {
+  await page.goto('/signup')
+  await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeVisible()
+  await expect(page.getByText('GitHub login is not configured here')).toBeVisible()
+})

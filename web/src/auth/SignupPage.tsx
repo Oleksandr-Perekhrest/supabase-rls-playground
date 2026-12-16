@@ -6,6 +6,7 @@ import { safeNext } from '../lib/safe-next'
 import { supabase } from '../lib/supabase'
 import { labelClass } from '../ui/styles'
 import { AuthLayout, inputClass, primaryButtonClass } from './AuthLayout'
+import { GithubButton } from './GithubButton'
 import { useAuth } from './useAuth'
 
 export function SignupPage() {
@@ -73,6 +74,7 @@ export function SignupPage() {
           </button>
         </form>
       )}
+      <GithubButton next={next} />
       <p className="font-body text-sm">
         Already have an account? <Link to={`/login?next=${encodeURIComponent(next)}`} className="text-accent-ink underline underline-offset-2 hover:brightness-110">Log in</Link>
       </p>

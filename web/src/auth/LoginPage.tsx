@@ -5,15 +5,14 @@ import { isDemoTab, leaveDemoTab } from '../demo/storage'
 import { safeNext } from '../lib/safe-next'
 import { supabase } from '../lib/supabase'
 import { labelClass } from '../ui/styles'
-import { AuthLayout, inputClass, primaryButtonClass, secondaryButtonClass } from './AuthLayout'
+import { AuthLayout, inputClass, primaryButtonClass } from './AuthLayout'
+import { GithubButton } from './GithubButton'
 import { useAuth } from './useAuth'
-import { useGithubEnabled } from './useGithubEnabled'
 
 export function LoginPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const { user } = useAuth()
-  const githubEnabled = useGithubEnabled()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<unknown>(null)
@@ -35,14 +34,6 @@ export function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) setError(error)
     setBusy(false)
-  }
-
-  async function onGithub() {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'github',
-      options: { redirectTo: window.location.origin + next },
-    })
-    if (error) setError(error)
   }
 
   return (
@@ -67,17 +58,7 @@ export function LoginPage() {
           Log in
         </button>
       </form>
-      <div className="space-y-1">
-        <button
-          type="button"
-          disabled={!githubEnabled}
-          onClick={onGithub}
-          className={secondaryButtonClass}
-        >
-          Continue with GitHub
-        </button>
-        {!githubEnabled && <p className="font-body text-sm text-muted">GitHub login is not configured here</p>}
-      </div>
+      <GithubButton next={next} />
       <p className="font-body text-sm">
         No account? <Link to={`/signup?next=${encodeURIComponent(next)}`} className="text-accent-ink underline underline-offset-2 hover:brightness-110">Sign up</Link>
       </p>

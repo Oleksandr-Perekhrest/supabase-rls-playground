@@ -8,6 +8,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { Modal } from '../ui/Modal'
 import { CardFace } from '../boards/CardFace'
 import { buttonClass, signLabelClass } from '../ui/styles'
+import { PublicSignBar } from './PublicSignBar'
 import { usePublicProfiles, type PublicProfile } from './api'
 
 function isHttps(url: string | null | undefined): url is string {
@@ -49,7 +50,9 @@ export function PublicBoardPage() {
   const isPublic = board.data?.is_public === true
   const notPublic = !validId || (board.data !== undefined && !isPublic)
   return (
-    <main className="min-h-screen space-y-4 bg-ground p-6 text-ink">
+    <div className="flex min-h-dvh flex-col bg-ground text-ink">
+    <PublicSignBar />
+    <main className="flex-1 space-y-4 p-6">
       {isPublic && (
         <p className="border border-l-4 border-line border-l-live bg-surface px-3 py-2 font-body text-sm">
           Public board — read-only view. Anyone with this link can see it.{!user && ' RLS for the anon role lets you read only.'}
@@ -66,6 +69,7 @@ export function PublicBoardPage() {
         </footer>
       )}
     </main>
+    </div>
   )
 }
 
