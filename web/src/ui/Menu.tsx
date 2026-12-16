@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 type MenuProps = {
   label?: string
@@ -8,26 +8,28 @@ type MenuProps = {
   align?: 'start' | 'end'
   portal?: boolean
   restoreFocus?: boolean
+  onCloseAutoFocus?: (e: Event) => void
+  triggerRef?: RefObject<HTMLButtonElement | null>
 }
 
 const CONTENT = 'z-50 min-w-40 border border-line bg-surface p-1 font-body text-ink shadow-lg'
 const ITEM =
   'flex cursor-pointer select-none items-center px-3 py-2 text-sm outline-none data-[highlighted]:bg-column'
 
-export function Menu({ label, trigger, children, align = 'end', portal = true, restoreFocus = true }: MenuProps) {
+export function Menu({ label, trigger, children, align = 'end', portal = true, restoreFocus = true, onCloseAutoFocus, triggerRef }: MenuProps) {
   const content = (
     <DropdownMenu.Content
       align={align}
       sideOffset={4}
       className={CONTENT}
-      onCloseAutoFocus={restoreFocus ? undefined : (e) => e.preventDefault()}
+      onCloseAutoFocus={restoreFocus ? onCloseAutoFocus : (e) => e.preventDefault()}
     >
       {children}
     </DropdownMenu.Content>
   )
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger aria-label={label} className="inline-flex items-center rounded-none px-2 py-1 font-body">
+      <DropdownMenu.Trigger ref={triggerRef} aria-label={label} className="inline-flex items-center rounded-none px-2 py-1 font-body">
         {trigger ?? '…'}
       </DropdownMenu.Trigger>
       {portal ? <DropdownMenu.Portal>{content}</DropdownMenu.Portal> : content}

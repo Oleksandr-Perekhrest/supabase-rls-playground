@@ -76,6 +76,8 @@ function BoardView({ board }: { board: Board }) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const linkRef = useRef<HTMLInputElement>(null)
+  const menuRef = useRef<HTMLButtonElement>(null)
+  const skipRestore = useRef(false)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [name, setName] = useState(board.name)
@@ -210,10 +212,19 @@ function BoardView({ board }: { board: Board }) {
           </>
         )}
         {(showAction(role, 'board.rename') || showAction(role, 'board.delete') || showAction(role, 'board.publish')) && (
-          <Menu label="Board menu" align="start" restoreFocus={false}>
+          <Menu
+            label="Board menu"
+            align="start"
+            triggerRef={menuRef}
+            onCloseAutoFocus={(e) => {
+              if (skipRestore.current) e.preventDefault()
+              skipRestore.current = false
+            }}
+          >
             {showAction(role, 'board.rename') && (
               <MenuItem
                 onSelect={() => {
+                  skipRestore.current = true // the inline form autofocuses its input
                   setName(board.name)
                   rename.reset()
                   setRenaming(true)
@@ -274,6 +285,7 @@ function BoardView({ board }: { board: Board }) {
         <ConfirmDialog
           label="Delete board"
           confirmLabel="Delete board"
+          returnFocusRef={menuRef}
           message={`Delete "${board.name}" with all its columns and cards? This cannot be undone.`}
           pending={remove.isPending}
           error={remove.error}
@@ -289,7 +301,7 @@ function BoardView({ board }: { board: Board }) {
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
       >
-        <div className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-start gap-5 overflow-x-auto pb-4 sm:snap-none">
+        <div data-testid="board-scroller" className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-start gap-5 overflow-x-auto pb-4 sm:snap-none">
           {columns.isPending &&
             [0, 1, 2].map((i) => (
               <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse border border-line bg-column" />

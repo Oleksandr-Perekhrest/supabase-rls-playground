@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 type ModalProps = {
   label: string
@@ -7,6 +7,7 @@ type ModalProps = {
   children: ReactNode
   variant?: 'center' | 'sheet'
   className?: string
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
 const BASE =
@@ -17,17 +18,20 @@ const VARIANTS = {
   sheet: 'm-0 ml-auto h-dvh max-h-none w-full max-w-[380px] starting:open:translate-x-4',
 }
 
-export function Modal({ label, open, onClose, children, variant = 'center', className }: ModalProps) {
+export function Modal({ label, open, onClose, children, variant = 'center', className, returnFocusRef }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const onCloseRef = useRef(onClose)
+  const returnRef = useRef(returnFocusRef)
   useEffect(() => {
     onCloseRef.current = onClose
+    returnRef.current = returnFocusRef
   })
 
   useEffect(() => {
     const el = ref.current
     if (!el || !open) return
     const previous = document.activeElement as HTMLElement | null
+    const fallback = () => returnRef.current?.current
 
     const onCancel = (e: Event) => {
       if (e.target !== e.currentTarget) return
@@ -55,7 +59,9 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       el.removeEventListener('close', onNativeClose)
       el.removeEventListener('click', onClick)
       if (el.open) el.close()
-      if (previous && previous.isConnected) previous.focus()
+      // The opener can be gone (a closed menu item): fall back to the given element.
+      const target = previous?.isConnected ? previous : fallback()
+      target?.focus()
     }
   }, [open])
 

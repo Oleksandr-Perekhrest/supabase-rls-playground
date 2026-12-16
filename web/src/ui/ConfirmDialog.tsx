@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { Modal } from './Modal'
 import { buttonClass } from './styles'
@@ -11,11 +11,12 @@ type Props = {
   onCancel: () => void
   pending?: boolean
   error?: unknown
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
-export function ConfirmDialog({ label, message, confirmLabel, onConfirm, onCancel, pending, error }: Props) {
+export function ConfirmDialog({ label, message, confirmLabel, onConfirm, onCancel, pending, error, returnFocusRef }: Props) {
   return (
-    <Modal label={label} open onClose={onCancel}>
+    <Modal label={label} open onClose={onCancel} returnFocusRef={returnFocusRef}>
       <div className="flex flex-col gap-4 p-5">
         <div className="font-body text-base">{message}</div>
         <ErrorBanner error={error} />

@@ -21,10 +21,9 @@ export function CardFace({ title, assigneeName, avatar, live }: Props) {
             <span className="flex items-center gap-1.5 text-xs text-muted">
               <span
                 aria-hidden="true"
-                className="inline-flex size-5 shrink-0 items-center justify-center bg-column-head font-sign text-xs font-semibold uppercase text-column-head-ink"
-              >
-                {assigneeName.charAt(0)}
-              </span>
+                data-initial={assigneeName.charAt(0)}
+                className="inline-flex size-5 shrink-0 items-center justify-center bg-column-head font-sign text-xs font-semibold uppercase text-column-head-ink before:content-[attr(data-initial)]"
+              />
               <span className="min-w-0 truncate">{assigneeName}</span>
             </span>
           ))}

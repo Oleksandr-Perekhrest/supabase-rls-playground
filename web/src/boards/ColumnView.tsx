@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -24,6 +24,8 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
   const qc = useQueryClient()
   const showAction = useShowAction()
   const { setNodeRef, isOver } = useDroppable({ id: column.id, data: { type: 'column' } })
+  const menuRef = useRef<HTMLButtonElement>(null)
+  const skipRestore = useRef(false)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.name)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -106,10 +108,19 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           </div>
         )}
         {(canRenameColumn || canDeleteColumn) && (
-          <Menu label="Column menu" portal={false} restoreFocus={false}>
+          <Menu
+            label="Column menu"
+            portal={false}
+            triggerRef={menuRef}
+            onCloseAutoFocus={(e) => {
+              if (skipRestore.current) e.preventDefault()
+              skipRestore.current = false
+            }}
+          >
             {canRenameColumn && (
               <MenuItem
                 onSelect={() => {
+                  skipRestore.current = true // the inline form autofocuses its input
                   setName(column.name)
                   rename.reset()
                   setRenaming(true)
@@ -135,6 +146,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
       {confirmDelete && (
         <ConfirmDialog
           label="Delete column"
+          returnFocusRef={menuRef}
           confirmLabel="Delete column"
           message={`Delete "${column.name}" with all its cards and their comments? This cannot be undone.`}
           pending={remove.isPending}

@@ -166,7 +166,11 @@ test('the board scrolls instead of clipping columns', async ({ page }) => {
     await expect(page.getByRole('region', { name: `Col ${n}` })).toBeAttached()
   }
   const last = page.getByRole('region', { name: 'Col D' })
+  const scroller = page.getByTestId('board-scroller')
+  expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await scroller.evaluate((el) => (el.scrollLeft = 0))
   await last.scrollIntoViewIfNeeded()
+  expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
   const box = (await last.boundingBox())!
   const vw = page.viewportSize()!.width
   expect(box.x).toBeGreaterThanOrEqual(0)
@@ -183,6 +187,9 @@ test('a long card title stays inside its column', async ({ page }) => {
   const region = (await page.getByRole('region', { name: 'To do' }).boundingBox())!
   const card = (await page.getByTestId('card').boundingBox())!
   expect(card.width).toBeLessThanOrEqual(region.width)
+  const face = page.getByTestId('card').locator('[title]').first()
+  expect(await face.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await face.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe('3')
 })
 
 test('copy the public link', async ({ page, context }) => {
@@ -194,4 +201,39 @@ test('copy the public link', async ({ page, context }) => {
   await expect(page.getByLabel('Public link')).toBeVisible()
   await page.getByRole('button', { name: 'Copy link' }).click()
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+})
+
+test('focus returns to the menu trigger after menu actions', async ({ page }) => {
+  await signUp(page, 'Focus Owner')
+  await createTeamAndBoard(page)
+  const boardMenu = page.getByRole('button', { name: 'Board menu' })
+  await boardMenu.click()
+  await page.getByRole('menuitem', { name: 'Make board public' }).click()
+  await expect(page.getByLabel('Public link')).toBeVisible()
+  await expect(boardMenu).toBeFocused()
+
+  await boardMenu.click()
+  await page.getByRole('menuitem', { name: 'Delete board' }).click()
+  await page.getByRole('dialog', { name: 'Delete board' }).getByRole('button', { name: 'Cancel' }).click()
+  await expect(boardMenu).toBeFocused()
+
+  const region = page.getByRole('region', { name: 'To do' })
+  const columnMenu = region.getByRole('button', { name: 'Column menu' })
+  await columnMenu.click()
+  await region.getByRole('menuitem', { name: 'Delete column' }).click()
+  await page.getByRole('dialog', { name: 'Delete column' }).getByRole('button', { name: 'Cancel' }).click()
+  await expect(columnMenu).toBeFocused()
+})
+
+test('a card button reads title plus assignee only when assigned', async ({ page }) => {
+  await signUp(page, 'Text Owner')
+  await createTeamAndBoard(page)
+  await addCard(page, 'To do', 'Plain')
+  expect(await page.getByTestId('card').innerText()).toBe('Plain')
+  await page.getByRole('button', { name: 'Plain' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Plain' })
+  await dialog.getByLabel('Assignee').selectOption({ label: 'Text Owner' })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => page.getByTestId('card').innerText()).toBe('Plain\nText Owner')
 })
