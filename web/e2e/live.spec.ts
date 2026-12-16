@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { loadEnv } from './admin'
+import { adminClient, loadEnv } from './admin'
 import { demoLogin } from './demo'
 import { inviteAndJoin, signUp } from './helpers'
 
@@ -287,15 +287,29 @@ test('an Olena ghost attempt is announced, denied by RLS, logged and cleared', a
     method: 'POST',
     headers: { 'content-type': 'application/json', apikey: env.VITE_SUPABASE_ANON_KEY!, 'x-cron-secret': env.CRON_SECRET! },
     body: JSON.stringify({ ghost: 'olena', action: 'attempt_edit', delay_ms: 3000, board_id: boardId }),
-  }).then((r) => r.json() as Promise<{ card_id?: string; outcome?: string }>)
+  }).then(async (r) => {
+    if (!r.ok) throw new Error(`ghost-tick responded ${r.status}`)
+    return (await r.json()) as { card_id?: string; outcome?: string }
+  })
+  tick.catch(() => {}) // an early assertion failure must not leave an unhandled rejection
+  try {
+    const editing = page.getByTestId('live-tag').filter({ hasText: /^Olena is editing/ })
+    await expect(editing.first()).toBeVisible({ timeout: 10_000 })
+    // Pin the card this tick targets: the <li> holding the first "editing" tag, found by its title (the first line of the card text; an assignee name may follow).
+    const cardTitle = (await page.locator('li').filter({ has: editing.first() }).last().getByTestId('card').innerText()).split('\n')[0]!.trim()
+    const li = page.locator('li').filter({ has: page.getByTestId('card').filter({ hasText: cardTitle }) })
+    const denied = li.getByTestId('live-tag').filter({ hasText: 'Olena: DENIED' })
+    await expect(denied).toBeVisible({ timeout: 10_000 })
+    // The single visually hidden announcer says it once.
+    await expect(page.getByRole('status').filter({ hasText: "Olena's edit was denied by RLS" })).toHaveCount(1)
+    await expect(page.getByRole('complementary', { name: 'Activity' })).toContainText('Olena tried to edit a card — denied by RLS')
+    await expect(denied).toHaveCount(0, { timeout: 4_000 })
 
-  const editing = page.getByTestId('live-tag').filter({ hasText: /^Olena is editing/ })
-  await expect(editing).toBeVisible({ timeout: 10_000 })
-  const denied = page.getByTestId('live-tag').filter({ hasText: 'Olena: DENIED' })
-  await expect(denied).toBeVisible({ timeout: 10_000 })
-  // The single visually hidden announcer says it once.
-  await expect(page.getByRole('status').filter({ hasText: "Olena's edit was denied by RLS" })).toHaveCount(1)
-  await expect(page.getByRole('complementary', { name: 'Activity' })).toContainText('Olena tried to edit a card — denied by RLS')
-  await expect(denied).toHaveCount(0, { timeout: 4_000 })
-  expect((await tick).outcome).toBe('denied')
+    const result = await tick
+    expect(result.outcome).toBe('denied')
+    const { data } = await adminClient().from('cards').select('title').eq('id', result.card_id!).single()
+    expect(data!.title).toBe(cardTitle)
+  } finally {
+    await tick.catch(() => {})
+  }
 })
