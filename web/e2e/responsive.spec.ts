@@ -24,8 +24,7 @@ test.describe('two tabs side by side', () => {
     const confirm = page.getByRole('dialog', { name: 'Delete card' })
     await confirm.getByRole('button', { name: 'Confirm delete' }).click()
     await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
-    // The failed delete leaves the confirm open over the card dialog: one Escape each.
-    await page.keyboard.press('Escape')
+    // CardDialog closes the confirm itself on error, so the card dialog is what stays open: one Escape closes it.
     await expect(confirm).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -37,6 +36,10 @@ test.describe('two tabs side by side', () => {
     await expect(drawer).toBeVisible()
     await expect(drawer.getByRole('status', { name: 'Last attempt' })).toContainText('Filtered out by RLS')
     await expect(page.getByRole('status', { name: 'Last attempt' })).toHaveCount(1)
+    await expect(page.getByRole('complementary', { name: 'RLS demo panel' })).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+    await expect(page.getByRole('complementary', { name: 'RLS demo panel' })).toHaveCount(0)
   })
 })
 
