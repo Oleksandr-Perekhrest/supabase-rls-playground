@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   DndContext,
@@ -76,6 +76,9 @@ function BoardView({ board }: { board: Board }) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const linkRef = useRef<HTMLInputElement>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const columnFormRef = useRef<HTMLFormElement>(null)
+  const [moreRight, setMoreRight] = useState(false)
   const menuRef = useRef<HTMLButtonElement>(null)
   const skipRestore = useRef(false)
   const [renaming, setRenaming] = useState(false)
@@ -187,6 +190,25 @@ function BoardView({ board }: { board: Board }) {
     fn()
   }
 
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el) return
+    const update = () => setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    Array.from(el.children).forEach((c) => ro.observe(c))
+    return () => {
+      el.removeEventListener('scroll', update)
+      ro.disconnect()
+    }
+  }, [columns.data?.length, addingColumn])
+
+  useEffect(() => {
+    if (addingColumn) columnFormRef.current?.scrollIntoView({ inline: 'end', block: 'nearest' })
+  }, [addingColumn])
+
   const activeCard = activeId ? cards.data?.find((c) => c.id === activeId) : undefined
   const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
@@ -263,6 +285,18 @@ function BoardView({ board }: { board: Board }) {
             )}
           </Menu>
         )}
+        {showAction(role, 'column.create') && !addingColumn && (
+          <button
+            type="button"
+            className={buttonClass('secondary', 'sm')}
+            onClick={() => {
+              addColumn.reset()
+              setAddingColumn(true)
+            }}
+          >
+            Add column
+          </button>
+        )}
       </div>
       {renaming && (
         <form onSubmit={(e) => submit(e, () => rename.mutate(name.trim()))} className="flex items-end gap-2">
@@ -305,10 +339,14 @@ function BoardView({ board }: { board: Board }) {
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
       >
-        <div data-testid="board-scroller" className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-start gap-5 overflow-x-auto pb-4 sm:snap-none">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {moreRight && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-ground to-transparent" />
+        )}
+        <div ref={scrollerRef} data-testid="board-scroller" className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-start gap-5 overflow-x-auto pb-4 sm:snap-none">
           {columns.isPending &&
             [0, 1, 2].map((i) => (
-              <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse border border-line bg-column" />
+              <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse bg-column" />
             ))}
           {columns.data?.map((column) => (
             <ColumnView
@@ -324,8 +362,9 @@ function BoardView({ board }: { board: Board }) {
           {showAction(role, 'column.create') &&
             (addingColumn ? (
               <form
+                ref={columnFormRef}
                 onSubmit={(e) => submit(e, () => addColumn.mutate(columnName.trim()))}
-                className="w-[300px] shrink-0 space-y-2 border border-line bg-column p-3"
+                className="w-[300px] shrink-0 space-y-2 bg-column p-3"
               >
                 <label className={labelClass}>
                   Column name
@@ -347,18 +386,8 @@ function BoardView({ board }: { board: Board }) {
                   </button>
                 </div>
               </form>
-            ) : (
-              <button
-                type="button"
-                className={`${buttonClass('secondary')} w-[300px] shrink-0 snap-start !justify-start border-dashed text-muted`}
-                onClick={() => {
-                  addColumn.reset()
-                  setAddingColumn(true)
-                }}
-              >
-                Add column
-              </button>
-            ))}
+            ) : null)}
+        </div>
         </div>
         <DragOverlay>
           {activeCard ? (
