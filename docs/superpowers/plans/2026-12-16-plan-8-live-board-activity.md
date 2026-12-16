@@ -5,6 +5,7 @@
 **Goal:** Everyone on a board sees what others are doing while they do it: people in other tabs, browsers and accounts, and the ghosts, who announce, wait, then act. Results land with small animations, the board header shows who is present, and the ghost tick runs every minute.
 
 **Architecture:**
+- Signed-out visitors on a public board get the same channel in receive-only mode (Task 7b).
 - Each board gets one **private** Realtime channel, topic `board:<uuid>`. It carries:
   - the existing Postgres Changes invalidations, moved out of `useBoardRealtime`;
   - Broadcast `live` messages (start, beat, end, denied);
@@ -62,9 +63,9 @@
 
 ## Review Focus
 
-1. **A tab dies mid-action**: closed, crashed or offline. Others must lose the tag or skeleton within `EXPIRE_MS` (8 s). It must never stick. Task 3 pins this with a reducer unit test. Task 5 pins it with an e2e test that closes the sender page mid-typing.
+1. **A tab dies mid-action**: closed, crashed or offline. Others must lose the tag or skeleton within `EXPIRE_MS` (8 s). It must never stick. Task 3 pins this with a reducer unit test. Task 5 pins it with an e2e test that closes the sender page mid–Add card, and Task 6 with one that closes it mid-typing. Senders also send a best-effort `end` on `pagehide` (Task 4).
 2. **Someone who cannot see the board subscribes to its topic.** This covers an outsider, anon on a private board, and a **public** (non-private) channel with the same `board:<uuid>` topic. None of them may hear broadcasts or presence. Task 4 pins all three with an integration test.
-3. **Two people act on one card at once.** The card shows the latest signal plus `+1`. When one of them ends, the other's tag stays. Task 3 pins this with a unit test.
+3. **Two people act on one card at once.** The card shows the most recently *started* signal (`startedAt`, not the heartbeat time) plus `+1`, with no flip-flopping between heartbeats. When one of them ends, the other's tag stays. Task 3 pins this with a unit test.
 4. **The reset at 03:01 UTC while ticks run every minute.** No tick may start at 03:00, 03:01 or 03:02 UTC. Task 2 pins this with pgTAP on `private.ghost_tick_due`.
 5. **Own echoes.** My own drop or card creation must not replay an animation or show my own tag in the tab that did it. Tasks 3 and 8 pin this with unit tests (own-tab filter, and `remoteChanges` excluding own ids).
 
@@ -96,7 +97,8 @@ select is(private.topic_board('team:' || <id>), null, 'other prefixes are null')
 alice, bob, victor: lives_ok;   eve: throws_ok '42501';   anon: throws_ok '42501'
 -- presence insert as victor: lives_ok; extension 'postgres_changes' insert as bob: throws_ok '42501'
 -- receive (select) the probe row: bob 1, victor 1, eve 0, anon 0 (private board)
--- after publishing the board (as alice: update boards set is_public = true): anon select 1, anon insert still throws
+-- after publishing the board (as alice: update boards set is_public = true): anon select 1, anon insert still throws;
+--   eve (signed-in outsider) select 1 AND insert lives_ok: on a public board any signed-in reader may send (spec §5 "authenticated with can_read_board"; README says so)
 -- board_ghosts: bob -> {'ghosty'}; eve -> {}; anon on private board -> {}; anon on public board -> {'ghosty'}
 ```
 
@@ -138,7 +140,7 @@ git commit -m "feat(db): private board channels authorized by RLS on realtime.me
 - Produces `private.ghost_tick_due(p_at timestamptz) returns boolean`. It is false when `p_at at time zone 'utc'` falls in 03:00:00–03:02:59, and true otherwise. Execute is revoked from `public, anon, authenticated`.
 - The cron job `ghost-tick` is rescheduled with `cron.alter_job` (or `cron.schedule` with the same name). New schedule and command: `* * * * *` and `select private.invoke_edge_function('ghost-tick') where private.ghost_tick_due(now())`.
 
-- [ ] **Step 1: Update `140-cron.test.sql`**
+- [ ] **Step 1: Update `140-cron.test.sql`** (raise `select plan(11)` to `select plan(17)`)
   - Change the existing ghost-tick schedule assertion (line 9) to `'* * * * * select private.invoke_edge_function(''ghost-tick'') where private.ghost_tick_due(now())'`.
   - Add these assertions:
 
@@ -210,7 +212,7 @@ export function parseLiveMessage(raw: unknown): LiveMessage | null
 
 ```ts
 export type Me = { userId: string | null; clientId: string; tabId: string }
-export type Signal = LiveMessage & { at: number; deniedAt: number | null }
+export type Signal = LiveMessage & { startedAt: number; at: number; deniedAt: number | null }   // startedAt: first message seen for the sid; at: last message
 export type SignalState = ReadonlyMap<string, Signal>          // keyed by sid
 export const EMPTY: SignalState
 export function applyMessage(s: SignalState, m: LiveMessage, now: number, me: Me): SignalState
@@ -269,14 +271,16 @@ Lifecycle and expiry:
 - `userId: 'u2'` labels as `'Bob'`.
 - start → `expire(now + 7999)` keeps the signal. `expire(now + 8000)` drops it.
 - A `beat` at +5000 resets `at`, so `expire(+12000)` still keeps the signal.
+- A `beat` for an unknown sid creates the signal (late joiner, reconnect, a tab returning from hidden).
 - `end` removes the signal.
 - `denied` sets `deniedAt`. `cardTag` then returns `{ text: 'Olena: DENIED', denied: true, extra: 0 }`. `expire(deniedAt + 2000)` drops it.
 
 Multi-actor:
-- Two actors start `card.move` and `card.edit` on card `k`. `cardTag` returns the latest by `at`, with `extra: 1`.
+- Two actors start `card.move` and `card.edit` on card `k`. `cardTag` returns the latest by `startedAt`, with `extra: 1`. A later `beat` from the first actor does not change which tag is shown.
 - Ending the latest leaves the other actor's tag, with `extra: 0`.
 
 Feed and announcements:
+- `liveEntries` text per kind: `card.add` → `is adding a card`, `card.edit` → `is editing "T"`, `card.comment` → `is typing a comment on "T"`, `card.move` → `is moving "T"`, `card.upload` → `is uploading a file`, `column.add` → `is adding a column`, `column.rename` → `is renaming column "T"`, `column.move` → `is moving column "T"` (T = `target.title`; omit the quoted part when absent).
 - `liveEntries` for Dan typing on "Fix login" gives `[{ id: sid, actorName: 'Dan', text: 'is typing a comment on "Fix login"' }]`, and `[]` when `exists` returns false for that card.
 - `addingCards(s, col, me)` returns `['Dan']` for a `card.add` on `col` and nothing for another column.
 - `deniedAnnouncements` returns `["Olena's edit was denied by RLS"]` once, on the transition into denied, and `[]` on the next call with the same state.
@@ -339,7 +343,7 @@ export function liveStore(boardId: string): LiveStore
 export function useLiveSignals(boardId: string | null): SignalState  // useSyncExternalStore
 export function useLiveMe(): Me                                      // auth user id + clientId(localStorage) + TAB_ID
 // BoardLiveProvider.tsx
-export function BoardLiveProvider(props: { boardId: string; children: ReactNode }): JSX.Element
+export function BoardLiveProvider(props: { boardId: string; receiveOnly?: boolean; children: ReactNode }): JSX.Element
 export function useLiveSend(): (m: Omit<LiveMessage, 'v' | 'actor'>) => void   // no-op when anon, no profile, or not SUBSCRIBED
 export function usePresence(): Record<string, PresenceMeta[]>
 // useLiveAction.ts
@@ -353,6 +357,8 @@ export function useLiveAction(kind: LiveKind, opts?: { idleMs?: number }): { sta
   - It runs `.on('presence', { event: 'sync' }, …)`, which sets presence state from `channel.presenceState()`.
   - It calls `track({ userId, name, clientId })` after SUBSCRIBED, only when signed in, with the name from `useProfile()`.
   - An interval calls `store.tick(Date.now())` every 1000 ms.
+  - `useLiveAction` registers a `pagehide` listener that sends `end` for an active action (best effort), so a reload or closed tab clears at once instead of after `EXPIRE_MS`.
+  - A `receiveOnly` prop (Task 7b) skips `track` and makes `useLiveSend` a no-op.
   - The store clears on every SUBSCRIBED and on unmount.
   - The channel is removed on unmount.
 - **Sending.** The provider sends with `channel.send({ type: 'broadcast', event: LIVE_EVENT, payload })`, adding `v: 1` and the actor `{ userId, name, clientId, tabId: TAB_ID, ghost: false }`, inside `try/catch`.
@@ -361,7 +367,10 @@ export function useLiveAction(kind: LiveKind, opts?: { idleMs?: number }): { sta
 - [ ] **Step 1: Write the failing integration test** `live-channel.test.ts`.
   - Add a helper `join(client, topic, { private: boolean })` that resolves to the subscribe status, `'SUBSCRIBED'` or `'CHANNEL_ERROR'`, within 10 s.
   - Call `setAuth` first, as `realtime.test.ts` does.
-  - Fixture: `createTeamWithBoard(alice)`, plus bob added as `member`, victor as `viewer` and eve as outsider. Build `anon = createClient(url, anonKey)`.
+  - Fixture: `createTeamWithBoard(alice)`; add bob as `member` and victor as `viewer` with `admin.from('team_members').insert(...)`; eve stays an outsider. Build `anon = createClient(url, anonKey)`.
+  - Every case uses fresh clients (or `removeAllChannels()` first): realtime-js 2.120 `client.channel(topic)` returns an existing channel with the same topic, which would make an isolation case vacuous.
+  - Every client that tracks presence also registers `on('presence', { event: 'sync' }, …)`, because presence is only enabled at join when a presence binding exists.
+  - The public-topic case asserts eve's public join reached `SUBSCRIBED` before asserting silence.
 
 Cases:
 
@@ -378,19 +387,19 @@ it('presence lists both members', ...)                                       // 
 - [ ] **Step 2: Run it**
 
 Run: `npm run test:integration -- live-channel`
-Expected: the authorization cases PASS once Task 1 is in. Run against a reset stack and confirm the test can fail: comment out `board_live_send` locally, check the viewer-send case FAILS, then restore it.
+Expected: the authorization cases PASS once Task 1 is in. Confirm the test can fail: on a scratch stack run `drop policy board_live_send on realtime.messages` through psql, check the viewer-send case FAILS, then `supabase db reset` to restore it. Never edit the committed migration for this.
 
 - [ ] **Step 3: Implement** `identity.ts`, `store.ts`, `BoardLiveProvider.tsx` and `useLiveAction.ts`. Wire the provider into `BoardView` and delete `useBoardRealtime.ts`.
 
 - [ ] **Step 4: Run the existing live suites**
 
 Run: `npm run test:integration && npx playwright test e2e/realtime.spec.ts e2e/public-board.spec.ts`
-Expected: PASS. Existing Postgres Changes behaviour is unchanged on the private channel, and anon on a public board still gets live updates.
+Expected: PASS. Existing Postgres Changes behaviour is unchanged on the private channel. (The signed-out public board has no live code yet; Task 7b adds it.)
 
 - [ ] **Step 5: Update the README**
   - The Realtime bullet links `web/src/live/BoardLiveProvider.tsx` instead of `useBoardRealtime.ts`.
   - The new short section "Realtime Authorization" names the two policies and what they allow.
-  - It states that signal names are self-declared and cosmetic.
+  - It states that signal names are self-declared and cosmetic, and that on a public board any signed-in reader may send them.
   - It states that ghost avatars come from `board_ghosts` and are not real presence.
 
 - [ ] **Step 6: Commit**
@@ -436,12 +445,15 @@ test('opening Add card in one window shows a skeleton in the other, replaced by 
 //  A opens To do > Add card; B: region 'To do' getByTestId('live-skeleton') toHaveText('Live Owner is adding a card');
 //  A submits 'Skeleton card'; B: skeleton count 0 and button 'Skeleton card' visible.
 test('dragging a card shows "moving this" on the other side', ...)
-//  A: mouse.down on card + move 10px (drag active, not dropped); B: live-tag 'Live Owner is moving this'; A: mouse.up; B: tag gone.
+//  A: mouse.down on card + move 10px (drag active, not dropped); B: live-tag 'Live Owner is moving this';
+//  A drags on into Done and releases; B: tag gone and the card is in region 'Done'.
 test('a closed window does not leave a stuck skeleton', ...)
 //  A opens Add card; B sees skeleton; A page.close(); B: skeleton count 0 within 10_000 ms.
 test('a card button keeps its accessible name while tagged', ...)
 //  while B shows A's moving tag: B getByRole('button', { name: 'Skeleton card', exact: true }) still resolves.
 ```
+
+  - All tests in `live.spec.ts` share one fixture inside `test.describe.serial`, or each creates its own team; no test may depend on another's leftovers implicitly.
 
 - [ ] **Step 2: Run them**
 
@@ -468,12 +480,13 @@ git commit -m "feat(web): live tags and skeletons for card and column actions"
 
 **Files:**
 - Modify: `web/src/cards/CardDialog.tsx`, `web/src/cards/Comments.tsx`, `web/src/cards/Attachments.tsx`
+- Modify: `web/e2e/forbidden.spec.ts` (line 63: the `feed` locator must skip LIVE rows, e.g. filter rows whose status is not `LIVE`)
 - Test: `web/e2e/live.spec.ts` (add tests)
 
 **Interfaces:**
 - Consumes `useLiveAction`, `useLiveSignals`, `useLiveMe`, `typingOn` and `uploadingOn`. `CardDialog` renders inside `BoardView`'s provider. Confirm this: it is rendered from `BoardView` at line 556.
 - **Senders.**
-  - `CardForm` runs `card.edit` with target `{ cardId, title: card.title }`. It starts on the first change to title or description, and ends on save success, Close, or unmount.
+  - `CardForm` runs `card.edit` with target `{ cardId, title: card.title }`. It starts on the first change to title or description, and ends when the save settles (success **or** error), on Close, and on unmount.
   - `Comments` runs `card.comment` with `idleMs: COMMENT_IDLE_MS`, target `{ cardId, title }` (pass `cardTitle` as a new prop from `CardForm`). Every keystroke calls `touch()`. The action ends on submit, and on the body becoming empty.
   - `Attachments` runs `card.upload` with target `{ cardId }`. It starts in `onPick` before `upload.mutate`, and ends in the mutation's `onSettled`.
 - **Display.**
@@ -487,6 +500,8 @@ test('typing a comment shows on the card and in the open dialog elsewhere', ...)
 //  both open the card; A types 'hel' in 'Add a comment'; B: dialog getByTestId('live-typing') 'Live Owner is typing…';
 //  B closes dialog: card's live-tag 'Live Owner is typing a comment'; A waits 6 s idle → B tag gone (idle end, not expiry: assert gone before 8 s after last keystroke).
 test('editing the title shows "editing" on the card', ...)
+test('a window closed mid-typing clears the tag', ...)
+//  A types in 'Add a comment'; B sees the tag; A page.close(); B: tag gone within 2 s (pagehide end), and in any case within 10 s.
 ```
 
 - [ ] **Step 2: Run them**
@@ -555,6 +570,53 @@ git commit -m "feat(web): presence row, ghost roster and LIVE departures"
 
 ---
 
+### Task 7b: Live view for signed-out visitors on a public board
+
+**Files:**
+- Modify: `web/src/public/PublicBoardPage.tsx`
+- Test: `web/e2e/public-board.spec.ts` (add tests)
+
+**Interfaces:**
+- Consumes `BoardLiveProvider` with `receiveOnly`, `useLiveSignals`, `useLiveMe`, `cardTag`, `columnTag`, `addingCards`, `addingColumns`, `LiveTag`, `LiveSkeleton` and `PresenceRow`.
+- `PublicBoardView` wraps its content in `<BoardLiveProvider boardId={board.id} receiveOnly>`. This gives it the Postgres Changes invalidation, so cards now update live for signed-out visitors too, plus the signals. It never tracks or sends; anon cannot (Task 1).
+- It renders, the same way as Task 5 and Task 7:
+  - `LiveTag` after each card `<button>` inside its `<li>` (keep-list unchanged);
+  - the column tag under the header bar;
+  - `LiveSkeleton` rows for `addingCards` and `addingColumns`;
+  - `PresenceRow` after the `<h1>`: ghosts and signed-in people only.
+
+- [ ] **Step 1: Add the failing e2e tests** to `public-board.spec.ts`:
+
+```ts
+test('a signed-out visitor sees a member start adding a card, then the card', ...)
+//  owner publishes a board; anon context opens the public link; owner opens Add card in To do;
+//  anon: region 'To do' getByTestId('live-skeleton') 'Live Owner is adding a card'; owner submits; anon sees the card without reload.
+test('a signed-out visitor on the demo public board sees the ghosts', ...)
+//  anon opens the demo Public Roadmap (via the helper the existing public-board tests use);
+//  getByRole('list', { name: 'On this board' }) contains 'Dan (ghost)' and 'Olena (ghost)'.
+```
+
+- [ ] **Step 2: Run them**
+
+Run: `npx playwright test e2e/public-board.spec.ts`
+Expected: the new tests FAIL.
+
+- [ ] **Step 3: Implement** the wiring above.
+
+- [ ] **Step 4: Run the full suites**
+
+Run: `npm run lint && npm run typecheck && npm run test:unit && npm run test:e2e`
+Expected: PASS, with axe clean on the public board.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add web/src/public/PublicBoardPage.tsx web/e2e/public-board.spec.ts
+git commit -m "feat(web): live signals and updates for signed-out visitors on public boards"
+```
+
+---
+
 ### Task 8: Result animations
 
 **Files:**
@@ -568,6 +630,8 @@ git commit -m "feat(web): presence row, ghost roster and LIVE departures"
 // changes.ts (pure)
 export type CardChange = { id: string; kind: 'moved' | 'created' | 'retitled' | 'deleted' }
 export function remoteChanges(prev: Card[], next: Card[], own: ReadonlySet<string>): CardChange[]
+export type ColumnChange = { id: string; kind: 'moved' | 'deleted' }
+export function remoteColumnChanges(prev: Column[], next: Column[], own: ReadonlySet<string>): ColumnChange[]
 // useResultMotion.ts
 export function markOwn(boardId: string, cardId: string): void            // remembered for 5 s
 export function useCardMotion(boardId: string, cards: Card[] | undefined): ReadonlyMap<string, CardChange['kind']>
@@ -582,7 +646,8 @@ export function useCardMotion(boardId: string, cards: Card[] | undefined): Reado
   - created: split-flap;
   - retitled: title flap;
   - deleted: fade and collapse;
-  - comment added: fade and slide in.
+  - comment added: fade and slide in;
+  - column moved: slide; column deleted: fade and collapse (`useColumnMotion`, same rules; `markOwn` also on own column drops).
 
   Every animation is ≤ 300 ms, and none runs under `useMediaQuery('(prefers-reduced-motion: reduce)')`. A drag overlay drop animation already exists; do not double-animate the dragged card in the tab that dropped it.
 
@@ -594,7 +659,8 @@ export function useCardMotion(boardId: string, cards: Card[] | undefined): Reado
   - a title change becomes `retitled`;
   - an id in `own` gives no entry;
   - an unchanged list gives `[]`;
-  - a `prev` of `[]` (first load) gives `[]`: the first load never animates.
+  - a `prev` of `[]` (first load) gives `[]`: the first load never animates;
+  - `remoteColumnChanges`: a position change is `moved`, a missing id is `deleted`, own ids and first load give `[]`.
 
 - [ ] **Step 2: Run them**
 
@@ -644,7 +710,10 @@ git commit -m "feat(web): small animations when others' changes land"
   - `comment`: 6000–10000.
 
   While waiting, send a `beat` every `3000` ms.
-- **Test override.** An optional request-body field `delay_ms` (an integer from 0 to 10000) replaces the random delay. Anything else in that field gives `400 bad_request`.
+- **Test overrides.** Optional request-body fields, both validated, anything invalid gives `400 bad_request`:
+  - `delay_ms`: an integer from 0 to 10000, replaces the random delay;
+  - `board_id`: a uuid; the target is chosen only from that board, which must be in the ghost's `loadWorld` (else 400).
+- **Status codes.** The broadcast endpoint answers `202` even when RLS refuses the message, so the function cannot detect a denied send. Only receive-side tests prove delivery.
 - **Action → message mapping:**
 
 | Action | Kind | Target |
@@ -653,6 +722,7 @@ git commit -m "feat(web): small animations when others' changes land"
 | `move`, `attempt_move` | `card.move` | `{ cardId, title }` |
 | `comment` | `card.comment` | `{ cardId, title }` |
 | `edit_title`, `attempt_edit` | `card.edit` | `{ cardId, title }` |
+| `edit_title` with no own card (falls back to create) | `card.add` | `{ columnId }` |
 
 - **Outcome → final phase:**
   - `done` and `skipped` after an announcement end with `end`;
@@ -661,12 +731,15 @@ git commit -m "feat(web): small animations when others' changes land"
 - **Order.** The target is chosen before announcing (refactor each `case` into "pick target" then "write"). Nothing is announced when the outcome is `skipped` before a target exists.
 
 - [ ] **Step 1: Write the failing integration tests** in `demo-world.test.ts`.
-  - Subscribe as `demoClient('bob')` to a private channel for every id from `demoBoardIds()`. Collect `{ phase, kind, sid, at }`, and run each payload through `parseLiveMessage` from `../../src/live/protocol`, expecting non-null.
+  - Subscribe as `demoClient('bob')` to a private channel for each **Acme** board (Bob cannot join Eve's board; the join would fail). Register the presence-free broadcast binding before subscribing and await `SUBSCRIBED`.
+  - Pass `delay_ms: 0` in every existing `invokeCron('ghost-tick', …)` call in this file, so the old tests stay fast.
+  - Give each new test the house `60_000` timeout. Collect `{ phase, kind, sid, at }`, and run each payload through `parseLiveMessage` from `../../src/live/protocol`, expecting non-null.
 
 ```ts
 it('announces a comment before it lands, then ends the signal', ...)
 //  invokeCron('ghost-tick', { ghost: 'dan', action: 'comment', delay_ms: 1500 }) → 200 done
-//  messages for one sid: first 'start' (kind 'card.comment'), last 'end'; the comment row's created_at is after the start message's receipt
+//  messages for one sid: first 'start' (kind 'card.comment'), last 'end'; when 'start' arrives the comment row does not exist yet
+//  (query it from the broadcast callback); after the call it does. No cross-clock timestamp comparison.
 it("ends Olena's attempt with denied", ...)
 //  { ghost: 'olena', action: 'attempt_edit', delay_ms: 500 } → 200 denied; same sid: 'start' then 'denied'
 it('beats while it waits', ...)
@@ -690,7 +763,7 @@ Expected: the new tests FAIL, and the existing ghost-tick tests still PASS.
 
 - [ ] **Step 4: Run the integration suites and check the timing**
 
-Run: `../scripts/functions-env.sh && npm run test:integration`
+Run: `../scripts/functions-env.sh && npm run test:integration && (cd .. && docker run --rm -v "$PWD:/app" -w /app denoland/deno:2.9.9 bash scripts/check-functions.sh)`
 Expected: PASS. One full tick with the maximum delay finishes in under 20 s, well inside the 30 s `pg_net` timeout. The test asserts this with `delay_ms: 10000` measuring wall time.
 
 - [ ] **Step 5: Update the main spec's §9 budget table**, with the confirmed Realtime quotas.
@@ -707,6 +780,7 @@ git commit -m "feat(ghosts): announce, wait, then act; Olena's attempts end with
 ### Task 10: Ghost flow end to end on the demo board
 
 **Files:**
+- Modify: `web/e2e/admin.ts` (export `loadEnv`)
 - Test: `web/e2e/live.spec.ts` (add a test)
 
 **Interfaces:**
@@ -714,7 +788,8 @@ git commit -m "feat(ghosts): announce, wait, then act; Olena's attempts end with
 
 - [ ] **Step 1: Write the e2e test**
   - Sign in with `demoLogin(page, 'Bob (member)')`.
-  - Trigger a tick from the test with `invokeCron` semantics: `fetch` the function with the `CRON_SECRET` from `process.env` (Playwright loads `web/.env.test.local`; check `playwright.config.ts`, and reuse its env loading), sending `{ ghost: 'olena', action: 'attempt_edit', delay_ms: 3000 }`.
+  - Export `loadEnv` from `web/e2e/admin.ts` (Playwright loads no env file itself) and read `CRON_SECRET`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from it.
+  - Read the current board id from Bob's page URL, then `fetch` `${url}/functions/v1/ghost-tick` with headers `apikey` and `x-cron-secret`, body `{ ghost: 'olena', action: 'attempt_edit', delay_ms: 3000, board_id }`, so the target is on the board Bob is looking at.
   - Assert:
     - a `live-tag` with text matching `/^Olena is editing/` appears;
     - then a `live-tag` `Olena: DENIED` appears;
