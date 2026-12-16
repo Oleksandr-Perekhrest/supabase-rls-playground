@@ -1,0 +1,90 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:'Source Sans 3',sans-serif;background:#0b132b;color:#F4D6B0}
+.bar{height:64px;background:#0B132B;border-bottom:1px solid #2b3a55;display:flex;align-items:center;padding:0 24px;gap:28px;color:#fff}
+.mark{font-family:'Barlow Condensed';font-weight:700;font-size:22px;letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+.mark i{width:26px;height:26px;background:#D97706;display:inline-block;clip-path:polygon(0 0,100% 50%,0 100%)}
+.route{display:flex;align-items:center;gap:12px;font-family:'Barlow Condensed';font-size:24px;font-weight:600}
+.route .arr{color:#F0A040;font-size:26px}
+.route .dim{color:#9fb0c8}
+.spacer{flex:1}
+.who{display:flex;align-items:center;gap:0;border:2px solid #D97706;height:40px}
+.who .grp{background:#D97706;color:#0B132B;font-family:'Barlow Condensed';font-weight:700;font-size:22px;width:40px;height:100%;display:grid;place-items:center}
+.who .nm{padding:0 14px;font-weight:600;font-size:15px}
+.who .nm small{color:#F0A040;font-weight:700;letter-spacing:.08em;margin-left:6px;font-size:12px}
+.switch{color:#9fb0c8;font-size:14px;font-weight:600}
+.main{display:grid;grid-template-columns:1fr 380px;height:836px}
+.board{padding:24px;display:grid;grid-template-columns:repeat(3,300px);gap:20px;align-content:start}
+.col{background:#141d38}
+.colh{background:#3A506B;color:#F4D6B0;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font-family:'Barlow Condensed';font-size:20px;font-weight:600;letter-spacing:.03em}
+.colh b{background:#D97706;color:#0B132B;font-size:16px;min-width:26px;text-align:center;padding:0 6px}
+.cards{padding:10px;display:flex;flex-direction:column;gap:8px}
+.card{background:#1C2541;border:1px solid #2b3a55;border-left:4px solid #3A506B;color:#f3ece2;padding:12px 12px 10px}
+.card h4{font-size:15px;font-weight:600;line-height:1.3}
+.meta{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:#9fb0c8}
+.av{width:22px;height:22px;border-radius:50%;background:#F4D6B0;color:#0B132B;font-size:11px;font-weight:700;display:grid;place-items:center}
+.live{border-left-color:#5BC0DE;box-shadow:0 0 0 2px #5BC0DE}
+.livetag{font-family:'Barlow Condensed';font-weight:700;font-size:13px;letter-spacing:.06em;background:#5BC0DE;color:#0B132B;padding:1px 6px}
+.add{font-size:14px;color:#9fb0c8;padding:6px 4px;font-weight:600}
+.rail{background:#1C2541;color:#f3ece2;padding:22px;display:flex;flex-direction:column;gap:18px}
+.rail h3{font-family:'Barlow Condensed';font-size:15px;letter-spacing:.14em;color:#9fb0c8;font-weight:600}
+.toggle{display:flex;align-items:center;justify-content:space-between;background:#0B132B;border:1px solid #3A506B;padding:12px 14px}
+.toggle span{font-weight:600}
+.sw{width:44px;height:24px;background:#D97706;border-radius:12px;position:relative}
+.sw:after{content:'';position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#0B132B}
+.flap{background:#0B132B;padding:14px;border-left:6px solid #D97706}
+.flap .st{font-family:'Barlow Condensed';font-size:34px;font-weight:700;color:#F0A040;letter-spacing:.06em}
+.flap .op{font-family:'Barlow Condensed';font-size:20px;letter-spacing:.06em;margin-top:2px}
+.flap p{font-size:13px;color:#c4cfdd;margin-top:8px;line-height:1.4}
+.flap code{color:#5BC0DE;font-size:13px}
+.cant{font-size:14px;line-height:1.7;color:#dbe3ee}
+.cant b{color:#ff6b5f}
+.dep{display:grid;grid-template-columns:52px 1fr 70px;gap:8px;font-size:13px;padding:8px 0;border-top:1px solid #2b3a55;align-items:baseline}
+.dep .t{font-family:'Barlow Condensed';font-size:17px;color:#F4D6B0;font-variant-numeric:tabular-nums}
+.dep .s{font-family:'Barlow Condensed';font-weight:700;letter-spacing:.06em;text-align:right}
+.ok{color:#4fd19a}.no{color:#ff6b5f}.now{color:#5BC0DE}
+</style></head><body>
+<div class="bar">
+  <div class="mark"><i></i>TEAM KANBAN</div>
+  <div class="route"><span class="dim">Acme Demo Team</span><span class="arr">&#10140;</span><span>Product Launch</span></div>
+  <div class="spacer"></div>
+  <div class="who"><div class="grp">B</div><div class="nm">Bob<small>MEMBER</small></div></div>
+  <div class="switch">Switch to Alice · Victor · Eve &#9662;</div>
+</div>
+<div class="main">
+  <div class="board">
+    <div class="col"><div class="colh">TO DO <b>5</b></div><div class="cards">
+      <div class="card"><h4>Write launch announcement</h4><div class="meta"><span>2 comments</span><span class="av">B</span></div></div>
+      <div class="card"><h4>Prepare pricing page copy</h4><div class="meta"><span>&nbsp;</span><span class="av">A</span></div></div>
+      <div class="card"><h4>Set up launch-day analytics</h4><div class="meta"><span>1 file</span><span class="av">D</span></div></div>
+      <div class="card"><h4>Design onboarding checklist</h4><div class="meta"><span>&nbsp;</span><span class="av">B</span></div></div>
+      <div class="add">+ Add card</div></div></div>
+    <div class="col"><div class="colh">IN PROGRESS <b>3</b></div><div class="cards">
+      <div class="card live"><h4>Clean up stale feature flags</h4><div class="meta"><span class="livetag">DAN IS MOVING THIS</span><span class="av">D</span></div></div>
+      <div class="card"><h4>Record product demo video</h4><div class="meta"><span>4 comments</span><span class="av">D</span></div></div>
+      <div class="card"><h4>Finalize feature list</h4><div class="meta"><span>&nbsp;</span><span class="av">A</span></div></div>
+      <div class="add">+ Add card</div></div></div>
+    <div class="col"><div class="colh">DONE <b>2</b></div><div class="cards">
+      <div class="card"><h4>Register product domain</h4><div class="meta"><span>&nbsp;</span><span class="av">A</span></div></div>
+      <div class="card"><h4>Create brand assets</h4><div class="meta"><span>3 files</span><span class="av">B</span></div></div>
+      <div class="add">+ Add card</div></div></div>
+  </div>
+  <div class="rail">
+    <div class="toggle"><span>Try forbidden actions</span><div class="sw"></div></div>
+    <div><h3>LAST ATTEMPT</h3>
+      <div class="flap"><div class="st">FILTERED · 0 ROWS</div><div class="op">DELETE CARD "CREATE BRAND ASSETS"</div>
+      <p>RLS hid the row from this request. Likely policy <code>cards_delete</code>: members can delete only cards they created.</p></div></div>
+    <div><h3>AS BOB (MEMBER) YOU CANNOT</h3><div class="cant"><b>&#10005;</b> delete others' cards &nbsp;<b>&#10005;</b> make boards public &nbsp;<b>&#10005;</b> manage the team</div></div>
+    <div><h3>DEPARTURES · ACTIVITY</h3>
+      <div class="dep"><span class="t">NOW</span><span>Dan moving "Clean up stale feature flags"</span><span class="s now">LIVE</span></div>
+      <div class="dep"><span class="t">14:06</span><span>Dan commented "Nice progress!"</span><span class="s ok">DONE</span></div>
+      <div class="dep"><span class="t">14:03</span><span>Olena tried to move a card</span><span class="s no">DENIED</span></div>
+      <div class="dep"><span class="t">13:57</span><span>Dan created "Prepare sprint demo"</span><span class="s ok">DONE</span></div>
+      <div class="dep"><span class="t">13:51</span><span>Olena tried to edit a card</span><span class="s no">DENIED</span></div>
+    </div>
+  </div>
+</div>
+</body></html>
