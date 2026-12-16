@@ -136,3 +136,62 @@ test('deleting a column asks for confirmation first', async ({ page }) => {
   await page.getByRole('dialog', { name: 'Delete column' }).getByRole('button', { name: 'Delete column' }).click()
   await expect(page.getByRole('region', { name: 'In progress' })).toHaveCount(0)
 })
+
+test('dragging shows a preview', async ({ page }) => {
+  await signUp(page, 'Preview Owner')
+  await createTeamAndBoard(page)
+  await addCard(page, 'To do', 'First')
+  await addCard(page, 'To do', 'Second')
+  const from = (await page.getByRole('button', { name: 'First' }).boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 40, from.y + from.height / 2 + 10, { steps: 8 })
+  const overlay = page.getByTestId('drag-overlay')
+  await expect(overlay).toBeVisible()
+  await expect(overlay).toContainText('First')
+  const to = (await page.getByRole('region', { name: 'In progress' }).boundingBox())!
+  await page.mouse.move(to.x + to.width / 2, to.y + 120, { steps: 10 })
+  await page.mouse.up()
+  await expect(page.getByRole('region', { name: 'In progress' }).getByRole('button', { name: 'First' })).toBeVisible()
+  await expect(page.getByTestId('drag-overlay')).toHaveCount(0)
+})
+
+test('the board scrolls instead of clipping columns', async ({ page }) => {
+  await signUp(page, 'Scroll Owner')
+  await createTeamAndBoard(page)
+  for (const n of ['A', 'B', 'C', 'D']) {
+    await page.getByRole('button', { name: 'Add column' }).click()
+    await page.getByLabel('Column name').fill(`Col ${n}`)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.getByRole('region', { name: `Col ${n}` })).toBeAttached()
+  }
+  const last = page.getByRole('region', { name: 'Col D' })
+  await last.scrollIntoViewIfNeeded()
+  const box = (await last.boundingBox())!
+  const vw = page.viewportSize()!.width
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(vw)
+  await expect(page.getByRole('complementary', { name: 'Activity' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('a long card title stays inside its column', async ({ page }) => {
+  await signUp(page, 'Long Owner')
+  await createTeamAndBoard(page)
+  const title = 'x'.repeat(120)
+  await addCard(page, 'To do', title)
+  const region = (await page.getByRole('region', { name: 'To do' }).boundingBox())!
+  const card = (await page.getByTestId('card').boundingBox())!
+  expect(card.width).toBeLessThanOrEqual(region.width)
+})
+
+test('copy the public link', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await signUp(page, 'Copy Owner')
+  await createTeamAndBoard(page)
+  await page.getByRole('button', { name: 'Board menu' }).click()
+  await page.getByRole('menuitem', { name: 'Make board public' }).click()
+  await expect(page.getByLabel('Public link')).toBeVisible()
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+})

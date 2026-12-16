@@ -36,6 +36,8 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
     }
     const onNativeClose = (e: Event) => {
       if (e.target !== e.currentTarget) return
+      // A close event queued by an effect cleanup (StrictMode re-run) can arrive after the dialog reopened.
+      if (el.open) return
       onCloseRef.current()
     }
     const onClick = (e: MouseEvent) => {

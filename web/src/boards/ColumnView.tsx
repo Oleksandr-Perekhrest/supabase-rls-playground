@@ -7,6 +7,9 @@ import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
 import { createCard, deleteColumn, renameColumn, type Card, type Column } from './api'
 import { CardTile } from './CardTile'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Menu, MenuItem } from '../ui/Menu'
+import { buttonClass, fieldClass } from '../ui/styles'
 
 type Props = {
   boardId: string
@@ -20,8 +23,7 @@ type Props = {
 export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCard }: Props) {
   const qc = useQueryClient()
   const showAction = useShowAction()
-  const { setNodeRef } = useDroppable({ id: column.id, data: { type: 'column' } })
-  const [menuOpen, setMenuOpen] = useState(false)
+  const { setNodeRef, isOver } = useDroppable({ id: column.id, data: { type: 'column' } })
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.name)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -73,96 +75,78 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
       ref={setNodeRef}
       role="region"
       aria-label={column.name}
-      className="flex min-h-40 w-72 shrink-0 flex-col gap-2 rounded bg-gray-100 p-3"
+      className={`flex min-h-40 w-[300px] shrink-0 snap-start flex-col gap-2 border bg-column p-2 ${
+        isOver ? 'border-accent outline outline-2 outline-accent' : 'border-line'
+      }`}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 bg-column-head px-2 py-1 text-column-head-ink">
         {renaming ? (
-          <form onSubmit={onRename} className="flex gap-1">
+          <form onSubmit={onRename} className="flex min-w-0 gap-1">
             <input
               aria-label="Column name"
               required
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-32 rounded border border-gray-300 px-1 text-sm"
+              className={`${fieldClass} !w-32 !px-1 !py-0.5 !text-sm`}
             />
-            <button type="submit" className="rounded bg-gray-900 px-2 text-xs text-white">Save</button>
-            <button type="button" className="text-xs" onClick={() => setRenaming(false)}>Cancel</button>
+            <button type="submit" className={buttonClass('primary', 'sm')}>
+              Save
+            </button>
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setRenaming(false)}>
+              Cancel
+            </button>
           </form>
         ) : (
-          <h2 className="text-sm font-semibold">{column.name}</h2>
+          <div className="flex min-w-0 items-center gap-2 font-sign text-base font-bold uppercase tracking-wider">
+            <h2 title={column.name} className="min-w-0 truncate">
+              {column.name}
+            </h2>
+            <span className="bg-accent px-1.5 text-sm font-semibold text-on-accent">{cards.length}</span>
+          </div>
         )}
         {(canRenameColumn || canDeleteColumn) && (
-          <div className="relative">
-            <button
-              type="button"
-              aria-label="Column menu"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              className="rounded px-2 text-sm hover:bg-gray-200"
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              ...
-            </button>
-            {menuOpen && (
-              <div role="menu" className="absolute right-0 z-30 mt-1 w-40 rounded border border-gray-200 bg-white shadow">
-                {canRenameColumn && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-                    onClick={() => {
-                      setName(column.name)
-                      rename.reset()
-                      setRenaming(true)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    Rename column
-                  </button>
-                )}
-                {canDeleteColumn && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm text-red-700 hover:bg-gray-100"
-                    onClick={() => {
-                      remove.reset()
-                      setMenuOpen(false)
-                      setConfirmDelete(true)
-                    }}
-                  >
-                    Delete column
-                  </button>
-                )}
-              </div>
+          <Menu label="Column menu" portal={false} restoreFocus={false}>
+            {canRenameColumn && (
+              <MenuItem
+                onSelect={() => {
+                  setName(column.name)
+                  rename.reset()
+                  setRenaming(true)
+                }}
+              >
+                Rename column
+              </MenuItem>
             )}
-          </div>
+            {canDeleteColumn && (
+              <MenuItem
+                danger
+                onSelect={() => {
+                  remove.reset()
+                  setConfirmDelete(true)
+                }}
+              >
+                Delete column
+              </MenuItem>
+            )}
+          </Menu>
         )}
       </div>
       {confirmDelete && (
-        <div role="dialog" aria-label="Delete column" className="space-y-2 rounded border border-gray-300 bg-white p-3 shadow">
-          <p className="text-sm">
-            Delete "{column.name}" with all its cards and their comments? This cannot be undone.
-          </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={remove.isPending}
-              className="rounded bg-red-700 px-3 py-1 text-sm text-white"
-              onClick={() => remove.mutate()}
-            >
-              Delete column
-            </button>
-            <button type="button" className="rounded border px-3 py-1 text-sm" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ConfirmDialog
+          label="Delete column"
+          confirmLabel="Delete column"
+          message={`Delete "${column.name}" with all its cards and their comments? This cannot be undone.`}
+          pending={remove.isPending}
+          error={remove.error}
+          onConfirm={() => remove.mutate()}
+          onCancel={() => setConfirmDelete(false)}
+        />
       )}
-      <ErrorBanner error={rename.error ?? remove.error ?? add.error} />
+      <ErrorBanner error={rename.error ?? add.error} />
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">
+          {cards.length === 0 && <li className="px-1 py-2 text-sm text-muted">No cards yet</li>}
           {cards.map((card) => (
             <CardTile
               key={card.id}
@@ -182,13 +166,13 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="block w-full rounded border border-gray-300 px-2 py-1 text-sm"
+              className={`${fieldClass} !py-1 !text-sm`}
             />
             <div className="flex gap-2">
-              <button type="submit" disabled={add.isPending} className="rounded bg-gray-900 px-3 py-1 text-sm text-white">
+              <button type="submit" disabled={add.isPending} className={buttonClass('primary', 'sm')}>
                 Add
               </button>
-              <button type="button" className="rounded border px-3 py-1 text-sm" onClick={() => setAdding(false)}>
+              <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setAdding(false)}>
                 Cancel
               </button>
             </div>
@@ -196,7 +180,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
         ) : (
           <button
             type="button"
-            className="rounded px-2 py-1 text-left text-sm text-gray-600 hover:bg-gray-200"
+            className={`${buttonClass('ghost', 'sm')} !justify-start text-muted`}
             onClick={() => {
               add.reset()
               setAdding(true)

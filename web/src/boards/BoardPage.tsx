@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useRef, useState, type FormEvent } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   pointerWithin,
@@ -10,6 +11,7 @@ import {
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -29,6 +31,10 @@ import {
   useColumns,
   type Board,
 } from './api'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Menu, MenuItem, MenuSeparator } from '../ui/Menu'
+import { buttonClass, fieldClass, labelClass } from '../ui/styles'
+import { CardFace } from './CardFace'
 import { ColumnView } from './ColumnView'
 import { cardsInColumn, planMove } from './moves'
 import { useBoardRealtime } from './useBoardRealtime'
@@ -46,7 +52,7 @@ export function BoardPage() {
   const { boardId = '' } = useParams()
   const board = useBoard(boardId)
   return (
-    <main className="space-y-4 p-6">
+    <main className="flex h-full min-w-0 flex-col gap-4 p-6">
       <ErrorBanner error={board.error} />
       {board.data === null && <p>Board not found, or you do not have access.</p>}
       {board.data && <BoardView board={board.data} />}
@@ -67,7 +73,9 @@ function BoardView({ board }: { board: Board }) {
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
   const { move } = useBoardMutations(board.id)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const linkRef = useRef<HTMLInputElement>(null)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [name, setName] = useState(board.name)
@@ -119,7 +127,22 @@ function BoardView({ board }: { board: Board }) {
     },
   })
 
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(publicBoardLink(board.id))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      linkRef.current?.select()
+    }
+  }
+
+  function onDragStart(e: DragStartEvent) {
+    setActiveId(String(e.active.id))
+  }
+
   function onDragEnd(e: DragEndEvent) {
+    setActiveId(null)
     const { active, over } = e
     if (!over || !cards.data) return
     const activeId = String(active.id)
@@ -158,131 +181,119 @@ function BoardView({ board }: { board: Board }) {
     fn()
   }
 
+  const activeCard = activeId ? cards.data?.find((c) => c.id === activeId) : undefined
+  const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
     <>
-      <div className="flex items-center gap-4">
-        <Link className="text-sm text-blue-700 hover:underline" to={`/teams/${board.team_id}`}>
-          Back to team
-        </Link>
-        <h1 className="text-2xl font-semibold">{board.name}</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 title={board.name} className="min-w-0 max-w-full truncate font-sign text-3xl font-bold uppercase tracking-wide">
+          {board.name}
+        </h1>
         {board.is_public && (
           <>
-            <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Public</span>
-            <label className="flex items-center gap-2 text-sm">
+            <span className="border border-allowed px-2 py-0.5 font-sign text-sm font-semibold uppercase tracking-wider text-allowed">
+              Public
+            </span>
+            <label className="flex items-center gap-2 font-body text-sm">
               Public link
               <input
+                ref={linkRef}
                 readOnly
                 value={publicBoardLink(board.id)}
                 onFocus={(e) => e.currentTarget.select()}
-                className="w-80 rounded border border-gray-300 px-2 py-1 text-xs"
+                className={`${fieldClass} !w-80 !py-1 !text-xs`}
               />
             </label>
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copyLink()}>
+              {copied ? 'Copied' : 'Copy link'}
+            </button>
           </>
         )}
         {(showAction(role, 'board.rename') || showAction(role, 'board.delete') || showAction(role, 'board.publish')) && (
-          <div className="relative">
-            <button
-              type="button"
-              aria-label="Board menu"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              className="rounded border border-gray-300 px-2 py-1 text-sm"
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              ...
-            </button>
-            {menuOpen && (
-              <div role="menu" className="absolute left-0 z-30 mt-1 w-44 rounded border border-gray-200 bg-white shadow">
-                {showAction(role, 'board.rename') && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-                    onClick={() => {
-                      setName(board.name)
-                      rename.reset()
-                      setRenaming(true)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    Rename board
-                  </button>
-                )}
-                {showAction(role, 'board.publish') && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-                    onClick={() => {
-                      publish.reset()
-                      publish.mutate(!board.is_public)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    {board.is_public ? 'Make board private' : 'Make board public'}
-                  </button>
-                )}
-                {showAction(role, 'board.delete') && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm text-red-700 hover:bg-gray-100"
-                    onClick={() => {
-                      remove.reset()
-                      setConfirmDelete(true)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    Delete board
-                  </button>
-                )}
-              </div>
+          <Menu label="Board menu" align="start" restoreFocus={false}>
+            {showAction(role, 'board.rename') && (
+              <MenuItem
+                onSelect={() => {
+                  setName(board.name)
+                  rename.reset()
+                  setRenaming(true)
+                }}
+              >
+                Rename board
+              </MenuItem>
             )}
-          </div>
+            {showAction(role, 'board.publish') && (
+              <MenuItem
+                onSelect={() => {
+                  publish.reset()
+                  publish.mutate(!board.is_public)
+                }}
+              >
+                {board.is_public ? 'Make board private' : 'Make board public'}
+              </MenuItem>
+            )}
+            {showAction(role, 'board.delete') && (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  danger
+                  onSelect={() => {
+                    remove.reset()
+                    setConfirmDelete(true)
+                  }}
+                >
+                  Delete board
+                </MenuItem>
+              </>
+            )}
+          </Menu>
         )}
       </div>
       {renaming && (
         <form onSubmit={(e) => submit(e, () => rename.mutate(name.trim()))} className="flex items-end gap-2">
-          <label className="block text-sm">
+          <label className={`${labelClass} max-w-sm flex-1`}>
             Board name
             <input
               required
               autoFocus
+              maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 block rounded border border-gray-300 px-2 py-1"
+              className={`${fieldClass} mt-1`}
             />
           </label>
-          <button type="submit" disabled={rename.isPending} className="rounded bg-gray-900 px-3 py-1.5 text-sm text-white">
+          <button type="submit" disabled={rename.isPending} className={buttonClass('primary')}>
             Save
           </button>
-          <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={() => setRenaming(false)}>
+          <button type="button" className={buttonClass('secondary')} onClick={() => setRenaming(false)}>
             Cancel
           </button>
         </form>
       )}
       {confirmDelete && (
-        <div role="dialog" aria-label="Delete board" className="space-y-3 rounded border border-gray-300 bg-white p-4 shadow">
-          <p className="text-sm">Delete "{board.name}" with all its columns and cards? This cannot be undone.</p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={remove.isPending}
-              className="rounded bg-red-700 px-3 py-1.5 text-sm text-white"
-              onClick={() => remove.mutate()}
-            >
-              Delete board
-            </button>
-            <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ConfirmDialog
+          label="Delete board"
+          confirmLabel="Delete board"
+          message={`Delete "${board.name}" with all its columns and cards? This cannot be undone.`}
+          pending={remove.isPending}
+          error={remove.error}
+          onConfirm={() => remove.mutate()}
+          onCancel={() => setConfirmDelete(false)}
+        />
       )}
-      <ErrorBanner error={rename.error ?? remove.error ?? publish.error ?? columns.error ?? cards.error ?? move.error} />
-      <div className="flex items-start gap-4">
-      <DndContext sensors={sensors} collisionDetection={collision} onDragEnd={onDragEnd}>
-        <div className="flex min-w-0 flex-1 items-start gap-4 overflow-x-auto pb-4">
+      <ErrorBanner error={rename.error ?? publish.error ?? columns.error ?? cards.error ?? move.error} />
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collision}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setActiveId(null)}
+      >
+        <div className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-start gap-5 overflow-x-auto pb-4 sm:snap-none">
+          {columns.isPending &&
+            [0, 1, 2].map((i) => (
+              <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse border border-line bg-column" />
+            ))}
           {columns.data?.map((column) => (
             <ColumnView
               key={column.id}
@@ -298,24 +309,24 @@ function BoardView({ board }: { board: Board }) {
             (addingColumn ? (
               <form
                 onSubmit={(e) => submit(e, () => addColumn.mutate(columnName.trim()))}
-                className="w-72 shrink-0 space-y-2 rounded border border-gray-200 p-3"
+                className="w-[300px] shrink-0 space-y-2 border border-line bg-column p-3"
               >
-                <label className="block text-sm">
+                <label className={labelClass}>
                   Column name
                   <input
                     required
                     autoFocus
                     value={columnName}
                     onChange={(e) => setColumnName(e.target.value)}
-                    className="mt-1 block w-full rounded border border-gray-300 px-2 py-1"
+                    className={`${fieldClass} mt-1`}
                   />
                 </label>
                 <ErrorBanner error={addColumn.error} />
                 <div className="flex gap-2">
-                  <button type="submit" disabled={addColumn.isPending} className="rounded bg-gray-900 px-3 py-1 text-sm text-white">
+                  <button type="submit" disabled={addColumn.isPending} className={buttonClass('primary', 'sm')}>
                     Add
                   </button>
-                  <button type="button" className="rounded border px-3 py-1 text-sm" onClick={() => setAddingColumn(false)}>
+                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setAddingColumn(false)}>
                     Cancel
                   </button>
                 </div>
@@ -323,7 +334,7 @@ function BoardView({ board }: { board: Board }) {
             ) : (
               <button
                 type="button"
-                className="w-72 shrink-0 rounded border border-dashed border-gray-300 px-3 py-2 text-left text-sm text-gray-600"
+                className={`${buttonClass('secondary')} w-[300px] shrink-0 snap-start !justify-start border-dashed text-muted`}
                 onClick={() => {
                   addColumn.reset()
                   setAddingColumn(true)
@@ -333,8 +344,14 @@ function BoardView({ board }: { board: Board }) {
               </button>
             ))}
         </div>
+        <DragOverlay>
+          {activeCard ? (
+            <div data-testid="drag-overlay" className="rotate-2 shadow-xl motion-reduce:rotate-0">
+              <CardFace title={activeCard.title} assigneeName={nameOf(activeCard.assignee_id)} />
+            </div>
+          ) : null}
+        </DragOverlay>
       </DndContext>
-      </div>
       {openCardId && (
         <CardDialog
           key={openCardId}

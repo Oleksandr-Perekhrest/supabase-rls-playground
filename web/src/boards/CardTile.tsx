@@ -1,6 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Card } from './api'
+import { CardFace } from './CardFace'
 
 export function CardTile({
   card,
@@ -27,13 +28,14 @@ export function CardTile({
         {...attributes}
         {...listeners}
         onClick={onOpen}
-        style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 20 : undefined }}
-        className={`relative block w-full rounded border border-gray-200 bg-white px-3 py-2 text-left text-sm shadow-sm ${
-          isDragging ? 'opacity-80 shadow-lg' : ''
+        style={{ transform: CSS.Translate.toString(transform), transition }}
+        className={`relative block w-full min-w-0 rounded-none text-left ${
+          isDragging ? 'outline-dashed outline-2 outline-line' : ''
         }`}
       >
-        {card.title}
-        {assigneeName && <span className="mt-1 block text-xs text-gray-500">{assigneeName}</span>}
+        <span className={`block ${isDragging ? 'opacity-0' : ''}`}>
+          <CardFace title={card.title} assigneeName={assigneeName} />
+        </span>
       </button>
     </li>
   )
