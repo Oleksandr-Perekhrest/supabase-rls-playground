@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Role } from '../lib/types'
 import { capabilityRows } from './capabilities'
-import { BOARD_CONTENT_GROUP_IDS, CANNOT_GROUPS, COLLAPSED_PHRASE, cannotPhrases } from './cannot'
+import { BOARD_CONTENT_GROUP_IDS, CANNOT_GROUPS, COLLAPSED_PHRASE, MERGED_PHRASES, cannotPhrases } from './cannot'
 
 const ROLES: Role[] = ['owner', 'member', 'viewer']
 const opts = { demoTeam: false }
 
 function shownGroups(role: Role) {
-  const phrases = cannotPhrases(role, opts)
+  // Merged lines stand for their parts.
+  const phrases = cannotPhrases(role, opts).flatMap((p) => MERGED_PHRASES.find((m) => m.merged === p)?.parts ?? [p])
   const collapsed = phrases.includes(COLLAPSED_PHRASE)
   return CANNOT_GROUPS.filter(
     (g) =>
@@ -43,10 +44,8 @@ describe('cannotPhrases', () => {
       'manage the team',
       'delete boards or make them public',
       'delete columns',
-      "delete others' cards",
-      "edit others' comments",
-      "delete others' comments",
-      "delete others' files",
+      "delete others' cards and files",
+      "edit or delete others' comments",
     ])
   })
 

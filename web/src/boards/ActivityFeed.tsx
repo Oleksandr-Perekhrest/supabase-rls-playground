@@ -1,3 +1,4 @@
+import { RAIL_HEADING } from '../ui/railHeading'
 import { useEffect, useState } from 'react'
 import { describeActivity } from '../lib/activity'
 import { useMembers } from '../teams/api'
@@ -21,7 +22,7 @@ export function ActivityFeed({ boardId, teamId, live = [] }: { boardId: string; 
 
   return (
     <aside aria-label="Activity" className="min-w-0 space-y-2 font-body text-sm text-ink">
-      <h2 className="font-sign text-xs font-semibold uppercase tracking-wider text-muted">Departures · Activity</h2>
+      <h2 className={RAIL_HEADING}>Departures · Activity</h2>
       <ul>
         {live.map((l) => (
           <DepartureRow key={l.id} time="NOW" text={`${l.actorName} ${l.text}`} status="LIVE" />

@@ -1,10 +1,12 @@
 import { useMyRole, useTeam } from '../teams/api'
+import { CrossIcon } from '../ui/icons'
+import { RAIL_HEADING } from '../ui/railHeading'
 import { Switch } from '../ui/Switch'
 import { useLastAttempt } from './attempts'
 import { ACTION_LABELS, capabilityRows } from './capabilities'
 import { cannotPhrases } from './cannot'
 import { OUTCOME_TEXT } from './explain'
-import { attemptHeadline } from './headline'
+import { attemptHeadline, EMPTY_ATTEMPT } from './headline'
 import { useForbiddenMode } from './prefs'
 import { TONE_CLASS } from './tone'
 import { useCurrentTeamId } from './useCurrentTeamId'
@@ -50,15 +52,17 @@ export function RlsPanel() {
         onChange={setForbidden}
         description="Shows every button. Clicks send real requests; RLS decides."
       />
-      <div role="status" aria-label="Last attempt" className="space-y-1 border border-line bg-column p-3">
-        <h2 className="font-sign text-xs font-semibold uppercase tracking-wider text-muted">Last attempt</h2>
+      <div role="status" aria-label="Last attempt" className="space-y-1 border border-line bg-surface p-3">
+        <h2 className={RAIL_HEADING}>Last attempt</h2>
         {!attempt || !headline ? (
-          <p className="text-muted">
-            Turn on Try forbidden actions, then try something your role can't do, like deleting someone else's card.
-          </p>
+          <div className="space-y-1">
+            <p className="font-sign text-[34px] font-bold uppercase leading-tight tracking-[0.06em] text-muted">{EMPTY_ATTEMPT.word}</p>
+            <p className="font-sign text-base font-semibold uppercase tracking-wide">{EMPTY_ATTEMPT.action}</p>
+            <p className="text-muted">{EMPTY_ATTEMPT.help}</p>
+          </div>
         ) : (
           <div className="space-y-1">
-            <p key={attempt.at} className={`font-sign text-2xl font-bold leading-tight ${TONE_CLASS[headline.tone]}`}>
+            <p key={attempt.at} className={`font-sign text-[34px] font-bold leading-tight ${TONE_CLASS[headline.tone]}`}>
               <FlipText text={headline.word} />
             </p>
             <p className="font-sign text-base font-semibold uppercase tracking-wide">{ACTION_LABELS[attempt.action]}</p>
@@ -99,16 +103,25 @@ export function RlsPanel() {
       </div>
       {teamId !== null && (
         <div className="space-y-2">
-          <p>
-            {role !== null && (
-              <>
-                <span className="font-sign text-base font-semibold uppercase tracking-wide">
-                  As {name} ({role}) you cannot
-                </span>{' '}
-              </>
-            )}
-            {phrases.length > 0 ? phrases.join(' · ') : 'Nothing is locked for your role here.'}
-          </p>
+          {role !== null && (
+            <h2 className={RAIL_HEADING}>
+              As {name} ({role}) you cannot
+            </h2>
+          )}
+          {phrases.length === 0 ? (
+            <p>Nothing is locked for your role here.</p>
+          ) : role === null ? (
+            <p>{phrases[0]}</p>
+          ) : (
+            <ul className="space-y-1">
+              {phrases.map((phrase) => (
+                <li key={phrase} className="flex items-start gap-2">
+                  <CrossIcon size={16} className="mt-0.5 shrink-0 text-rejected" />
+                  <span>{phrase}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <details>
             <summary className="cursor-pointer text-muted">Show all permissions</summary>
             <table className="mt-2 w-full text-left">

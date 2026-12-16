@@ -14,3 +14,10 @@ const HEADLINES: Record<Attempt['outcome'], { word: string; tone: HeadlineTone }
 export function attemptHeadline(a: Attempt): { word: string; tone: HeadlineTone } {
   return HEADLINES[a.outcome]
 }
+
+// Before any attempt the departures line reads as an idle sign.
+export const EMPTY_ATTEMPT = {
+  word: 'NO ATTEMPT YET',
+  action: "Try: delete someone else's card",
+  help: "Turn on Try forbidden actions, then try something your role can't do, like deleting someone else's card.",
+}

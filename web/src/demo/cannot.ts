@@ -36,6 +36,23 @@ const DEMO_GUARD_LOCKS = [
   'change board visibility',
 ]
 
+// Neighbouring "others'" phrases read better as one line each. Merged at the position of the first part.
+export const MERGED_PHRASES: { parts: [string, string]; merged: string }[] = [
+  { parts: ["delete others' cards", "delete others' files"], merged: "delete others' cards and files" },
+  { parts: ["edit others' comments", "delete others' comments"], merged: "edit or delete others' comments" },
+]
+
+function mergePhrases(phrases: string[]): string[] {
+  let out = phrases
+  for (const { parts, merged } of MERGED_PHRASES) {
+    if (!parts.every((p) => out.includes(p))) continue
+    const at = out.indexOf(parts[0])
+    out = out.filter((p) => !parts.includes(p))
+    out.splice(at, 0, merged)
+  }
+  return out
+}
+
 export function cannotPhrases(role: Role | null, opts: { demoTeam: boolean }): string[] {
   if (role === null) return ["You're not in this team: you see only its public boards."]
   const verdict = new Map(capabilityRows(role).map((r) => [r.action, r.allowed]))
@@ -62,5 +79,5 @@ export function cannotPhrases(role: Role | null, opts: { demoTeam: boolean }): s
     else if (s === 'own' && g.ownPhrase) out.push(g.ownPhrase)
   }
   if (opts.demoTeam && role === 'owner') out.push(...DEMO_GUARD_LOCKS)
-  return out
+  return mergePhrases(out)
 }
