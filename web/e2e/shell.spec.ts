@@ -6,6 +6,8 @@ test('demo user switches identity from the sign bar', async ({ page }) => {
   await demoLogin(page, 'Bob (member)')
   await expect(page.getByRole('button', { name: /^Account: Bob/ })).toBeVisible()
   await page.getByRole('button', { name: 'Switch demo user' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Bob (member)' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem')).toHaveCount(3)
   await page.getByRole('menuitem', { name: 'Victor (viewer)' }).click()
   await expect(page.getByRole('button', { name: /^Account: Victor/ })).toBeVisible()
 })

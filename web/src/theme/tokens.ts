@@ -84,6 +84,7 @@ export const SIGNBAR = {
   muted: '#9FB0C8',
   accent: '#D97706',
   accentText: '#F0A040',
+  onAccent: '#0B132B',
   line: '#2B3A55',
 }
 
@@ -133,4 +134,5 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { theme: 'signbar', fg: 'ink', bg: 'bg', min: 4.5 },
   { theme: 'signbar', fg: 'accentText', bg: 'bg', min: 4.5 },
   { theme: 'signbar', fg: 'muted', bg: 'bg', min: 4.5 },
+  { theme: 'signbar', fg: 'onAccent', bg: 'accent', min: 4.5 },
 ]

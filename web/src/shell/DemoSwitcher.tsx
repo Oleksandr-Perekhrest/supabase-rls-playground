@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { useProfile } from '../auth/useProfile'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { startDemoSession } from '../demo/session'
 import { DEMO_USERS, type DemoUserKey } from '../demo/users'
 import { Menu, MenuItem } from '../ui/Menu'
 
 export function DemoSwitcher() {
+  const profile = useProfile()
   const [error, setError] = useState<unknown>(null)
 
   async function switchTo(key: DemoUserKey) {
@@ -22,7 +24,7 @@ export function DemoSwitcher() {
         label="Switch demo user"
         trigger={<span className="font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink">Switch user ▾</span>}
       >
-        {DEMO_USERS.map((u) => (
+        {DEMO_USERS.filter((u) => u.key !== profile.data?.demo_key).map((u) => (
           <MenuItem key={u.key} onSelect={() => void switchTo(u.key)}>
             {u.name} ({u.label})
           </MenuItem>

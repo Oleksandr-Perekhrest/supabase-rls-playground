@@ -30,6 +30,7 @@
   --signbar-muted: #9fb0c8;
   --signbar-accent: #d97706;
   --signbar-accent-text: #f0a040;
+  --signbar-on-accent: #0b132b;
   --signbar-line: #2b3a55;
 }
 
@@ -62,6 +63,7 @@
   --signbar-muted: #9fb0c8;
   --signbar-accent: #d97706;
   --signbar-accent-text: #f0a040;
+  --signbar-on-accent: #0b132b;
   --signbar-line: #2b3a55;
 }
 
@@ -92,6 +94,7 @@
   --color-signbar-muted: var(--signbar-muted);
   --color-signbar-accent: var(--signbar-accent);
   --color-signbar-accent-ink: var(--signbar-accent-text);
+  --color-signbar-on-accent: var(--signbar-on-accent);
   --color-signbar-line: var(--signbar-line);
   --font-sign: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --font-body: 'Source Sans 3', system-ui, sans-serif;

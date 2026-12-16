@@ -11,7 +11,7 @@ export function IdentityChip() {
   const role = teamId ? (members ?? 'not a member') : null
   return (
     <div className="flex min-w-0 items-stretch font-sign text-sm font-semibold uppercase tracking-wider">
-      <span aria-hidden="true" className="flex w-8 items-center justify-center bg-signbar-accent text-signbar-accent-ink">
+      <span aria-hidden="true" className="flex w-8 items-center justify-center bg-signbar-accent text-signbar-on-accent">
         {name.charAt(0)}
       </span>
       <span className="flex min-w-0 items-center border border-signbar-line px-2 text-signbar-ink">
