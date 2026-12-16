@@ -46,6 +46,7 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
     el.addEventListener('close', onNativeClose)
     el.addEventListener('click', onClick)
     if (!el.open) el.showModal()
+    el.querySelector<HTMLElement>('[data-autofocus]')?.focus()
 
     return () => {
       el.removeEventListener('cancel', onCancel)

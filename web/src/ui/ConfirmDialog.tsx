@@ -24,7 +24,7 @@ export function ConfirmDialog({ label, message, confirmLabel, onConfirm, onCance
             {confirmLabel}
           </button>
           <span className="flex-1" aria-hidden="true" />
-          <button type="button" autoFocus className={buttonClass('secondary')} onClick={onCancel}>
+          <button type="button" data-autofocus className={buttonClass('secondary')} onClick={onCancel}>
             Cancel
           </button>
         </div>
