@@ -10,6 +10,7 @@ test('demo user switches identity from the sign bar', async ({ page }) => {
   await expect(page.getByRole('menuitem')).toHaveCount(3)
   await page.getByRole('menuitem', { name: 'Victor (viewer)' }).click()
   await expect(page.getByRole('button', { name: /^Account: Victor/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
 })
 
 test('route trail links back to the team', async ({ page }) => {

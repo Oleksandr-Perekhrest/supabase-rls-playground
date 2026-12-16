@@ -266,6 +266,9 @@ isOneToOne: false
 "demo_attachment_paths":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"demo_home_board_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "demo_public_board_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },

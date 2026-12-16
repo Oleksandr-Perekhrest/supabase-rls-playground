@@ -11,7 +11,7 @@ export function SignBar() {
   const { user } = useAuth()
   return (
     <header className="flex h-16 shrink-0 items-center gap-4 bg-signbar px-4 text-signbar-ink">
-      <Link to="/teams" className="flex shrink-0 items-center gap-2 font-sign text-xl font-bold uppercase tracking-wide">
+      <Link to={isDemoUser(user) ? '/demo' : '/teams'} className="flex shrink-0 items-center gap-2 font-sign text-xl font-bold uppercase tracking-wide">
         <span aria-hidden="true" className="flex size-8 items-center justify-center bg-signbar-accent text-signbar-on-accent">
           K
         </span>
