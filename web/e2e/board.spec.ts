@@ -256,3 +256,52 @@ test('a card button reads title plus assignee only when assigned', async ({ page
   await expect(dialog).toHaveCount(0)
   await expect.poll(() => page.getByTestId('card').innerText()).toBe('Plain\nText Owner')
 })
+
+async function longColumn(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await signUp(page, 'Scroll Owner')
+  await createTeamAndBoard(page)
+  for (let i = 1; i <= 15; i++) await addCard(page, 'To do', `Card ${i}`)
+}
+
+test('a long column scrolls inside itself', async ({ page }) => {
+  await longColumn(page)
+  const region = page.getByRole('region', { name: 'To do' })
+  const scroll = region.getByTestId('column-scroll')
+  expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  expect(await page.getByTestId('board-scroller').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight <= window.innerHeight + 1)).toBe(true)
+  await scroll.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect(region.getByRole('button', { name: 'Card 15' })).toBeInViewport()
+  await expect(region.getByRole('button', { name: 'Add card' })).toBeInViewport()
+})
+
+test('column menu offers Add card', async ({ page }) => {
+  await signUp(page, 'Menu Owner')
+  await createTeamAndBoard(page)
+  const region = page.getByRole('region').first()
+  await region.getByRole('button', { name: 'Column menu' }).click()
+  await region.getByRole('menuitem', { name: 'Add card' }).click()
+  const input = region.getByRole('textbox', { name: 'Card title' })
+  await expect(input).toBeFocused()
+  await expect(input).toBeInViewport()
+  await input.fill('From menu')
+  await input.press('Enter')
+  await expect(region.getByTestId('card').filter({ hasText: 'From menu' })).toBeVisible()
+})
+
+test('a dragged card auto-scrolls a long column', async ({ page }) => {
+  await longColumn(page)
+  const scroll = page.getByRole('region', { name: 'To do' }).getByTestId('column-scroll')
+  const card = page.getByRole('button', { name: 'Card 1', exact: true })
+  const from = (await card.boundingBox())!
+  const box = (await scroll.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, box.y + box.height - 8, { steps: 15 })
+  await page.waitForTimeout(600)
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await page.mouse.up()
+})

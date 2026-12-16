@@ -343,7 +343,7 @@ function BoardView({ board }: { board: Board }) {
         {moreRight && (
           <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-ground to-transparent" />
         )}
-        <div ref={scrollerRef} data-testid="board-scroller" className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-start gap-5 overflow-x-auto pb-4 sm:snap-none">
+        <div ref={scrollerRef} data-testid="board-scroller" className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-stretch gap-5 overflow-x-auto overflow-y-hidden pb-4 sm:snap-none">
           {columns.isPending &&
             [0, 1, 2].map((i) => (
               <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse bg-column" />

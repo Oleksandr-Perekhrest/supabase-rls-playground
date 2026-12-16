@@ -62,6 +62,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
   const canEdit = showAction(role, 'card.move')
   const canRenameColumn = showAction(role, 'column.edit')
   const canDeleteColumn = showAction(role, 'column.delete')
+  const canAddCard = showAction(role, 'card.create')
 
   function onRename(e: FormEvent) {
     e.preventDefault()
@@ -77,7 +78,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
       ref={setNodeRef}
       role="region"
       aria-label={column.name}
-      className={`flex min-h-40 w-[300px] shrink-0 snap-start flex-col bg-column ${
+      className={`flex max-h-full min-h-0 w-[300px] shrink-0 snap-start flex-col bg-column ${
         isOver ? 'outline outline-2 outline-accent' : ''
       }`}
     >
@@ -107,7 +108,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
             <span className="bg-accent px-1.5 text-sm font-semibold text-on-accent">{cards.length}</span>
           </div>
         )}
-        {(canRenameColumn || canDeleteColumn) && (
+        {(canRenameColumn || canDeleteColumn || canAddCard) && (
           <Menu
             label="Column menu"
             portal={false}
@@ -117,6 +118,17 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
               skipRestore.current = false
             }}
           >
+            {canAddCard && (
+              <MenuItem
+                onSelect={() => {
+                  skipRestore.current = true // the inline form autofocuses its input
+                  add.reset()
+                  setAdding(true)
+                }}
+              >
+                Add card
+              </MenuItem>
+            )}
             {canRenameColumn && (
               <MenuItem
                 onSelect={() => {
@@ -143,7 +155,6 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           </Menu>
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-2">
       {confirmDelete && (
         <ConfirmDialog
           label="Delete column"
@@ -156,6 +167,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           onCancel={() => setConfirmDelete(false)}
         />
       )}
+      <div data-testid="column-scroll" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       <ErrorBanner error={rename.error ?? add.error} />
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">
@@ -170,7 +182,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           ))}
         </ul>
       </SortableContext>
-      {showAction(role, 'card.create') &&
+      {canAddCard &&
         (adding ? (
           <form onSubmit={onAdd} className="space-y-2">
             <input
