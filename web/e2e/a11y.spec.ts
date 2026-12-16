@@ -5,7 +5,24 @@ import { signUp } from './helpers'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
+async function settle(page: Page): Promise<void> {
+  // Dialogs and menus fade in; axe must not sample colours mid-transition.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const open = document.querySelectorAll('dialog[open], [role="menu"]')
+        return Array.from(open).every((el) => {
+          const s = getComputedStyle(el)
+          return s.opacity === '1' && !el.getAnimations().length
+        })
+      }),
+    )
+    .toBe(true)
+}
+
 async function audit(page: Page) {
+  await settle(page)
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze()
   return results.violations.map((v) => ({
     id: v.id,
