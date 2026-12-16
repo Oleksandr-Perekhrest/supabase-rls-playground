@@ -6,5 +6,5 @@ export async function demoLogin(
 ): Promise<void> {
   await page.goto('/')
   await page.getByRole('button', { name: `Log in as ${who}` }).click()
-  await expect(page).toHaveURL(/\/teams$/)
+  await expect(page).toHaveURL(/\/boards\/[0-9a-f-]{36}$/)
 }

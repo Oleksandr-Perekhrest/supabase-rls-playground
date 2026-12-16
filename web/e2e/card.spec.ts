@@ -92,7 +92,7 @@ test('delete a card', async ({ page }) => {
   await page.getByRole('button', { name: 'Task one' }).click()
   const dialog = page.getByRole('dialog', { name: 'Task one' })
   await dialog.getByRole('button', { name: 'Delete card' }).click()
-  await dialog.getByRole('button', { name: 'Confirm delete' }).click()
+  await page.getByRole('dialog', { name: 'Delete card' }).getByRole('button', { name: 'Confirm delete' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Task one' })).toHaveCount(0)
 })
@@ -134,4 +134,63 @@ test("a member who didn't create the card cannot delete it", async ({ page, brow
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Delete card' })).toHaveCount(0)
   await memberContext.close()
+})
+
+test('Escape closes the card dialog and returns focus to the card', async ({ page }) => {
+  await setup(page, 'Escape Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Task one' })).toBeFocused()
+})
+
+test('clicking the backdrop closes the card dialog', async ({ page }) => {
+  await setup(page, 'Backdrop Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await expect(dialog).toBeVisible()
+  await page.mouse.click(5, 300)
+  await expect(dialog).toHaveCount(0)
+})
+
+test('dragging a text selection from a field onto the backdrop keeps the dialog and the draft', async ({ page }) => {
+  await setup(page, 'Drag Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  const description = dialog.getByLabel('Description')
+  await description.fill('Unsaved draft text')
+  const box = (await description.boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(5, 300)
+  await page.mouse.up()
+  // The close is a synchronous click handler plus a React commit: let both run before asserting.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await expect(dialog).toBeVisible()
+  await expect(description).toHaveValue('Unsaved draft text')
+})
+
+test('Escape in the delete confirm closes only the confirm', async ({ page }) => {
+  await setup(page, 'Confirm Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByRole('button', { name: 'Delete card' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Delete card' })
+  await expect(confirm).toBeVisible()
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator(':focus')).toHaveCount(1)
+})
+
+test('Cancel in the delete confirm returns focus into the card dialog', async ({ page }) => {
+  await setup(page, 'Cancel Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByRole('button', { name: 'Delete card' }).click()
+  await page.getByRole('dialog', { name: 'Delete card' }).getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog.getByRole('button', { name: 'Delete card' })).toBeFocused()
 })

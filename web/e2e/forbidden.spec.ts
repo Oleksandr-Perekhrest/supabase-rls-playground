@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { demoLogin } from './demo'
 import { inviteAndJoin, signUp } from './helpers'
 
@@ -7,6 +7,12 @@ async function openProductLaunch(page: Page) {
   await page.getByRole('link', { name: 'Acme Demo Team' }).click()
   await page.getByRole('link', { name: 'Product Launch' }).click()
   await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+}
+
+async function center(target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  const b = (await target.boundingBox())!
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y, bottom: b.y + b.height }
 }
 
 async function addCard(page: Page, column: string, title: string) {
@@ -42,6 +48,7 @@ test('a viewer edit is filtered by RLS, never shown as saved, and logged', async
 
   const panel = b.getByRole('status', { name: 'Last attempt' })
   await expect(panel).toContainText('Edit cards')
+  await expect(panel).toContainText('FILTERED · 0 ROWS')
   await expect(panel).toContainText('Filtered out by RLS')
   await expect(panel).toContainText('cards_update')
   // Not shown as saved: the dialog stays open with an error, and the tile keeps its old title.
@@ -99,6 +106,7 @@ test('a viewer insert is rejected by RLS', async ({ browser }) => {
   await col.getByLabel('Card title').fill('Nope')
   await col.getByRole('button', { name: 'Add', exact: true }).click()
   const panel = viewer.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('REJECTED · 42501')
   await expect(panel).toContainText('Rejected by RLS (error 42501)')
   await expect(panel).toContainText('cards_insert')
   await expect(col.getByText('Nope', { exact: true })).toHaveCount(0)
@@ -146,4 +154,109 @@ test('an allowed action shows Allowed by RLS', async ({ page }) => {
   await openProductLaunch(page)
   await addCard(page, 'To do', `Allowed ${s}`)
   await expect(page.getByRole('status', { name: 'Last attempt' })).toContainText('Allowed by RLS')
+})
+
+test('last attempt is visible without scrolling at 1440×900', async ({ page, browser }) => {
+  const s = randomUUID().slice(0, 8)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const ctxA = await browser.newContext()
+  const a = await ctxA.newPage()
+  await demoLogin(a, 'Alice (owner)')
+  await addCard(a, 'To do', `Alice's ${s}`)
+
+  await demoLogin(page, 'Bob (member)')
+  await page.getByLabel('Try forbidden actions').check()
+  await page.getByTestId('card').filter({ hasText: `Alice's ${s}` }).click()
+  await page.getByRole('button', { name: 'Delete card' }).click()
+  await page.getByRole('button', { name: 'Confirm delete' }).click()
+  const panel = page.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('FILTERED · 0 ROWS')
+  await page.getByRole('button', { name: 'Close' }).click()
+
+  const box = await panel.boundingBox()
+  expect(box).not.toBeNull()
+  expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.y + box!.height).toBeLessThanOrEqual(900)
+  await ctxA.close()
+})
+
+test('forbidden mode stops counting while the panel is hidden', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  await page.getByLabel('Try forbidden actions').check()
+  await expect(page.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await expect(page.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'RLS & activity' }).click()
+  await expect(page.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
+})
+
+test('a forbidden card drag snaps back and is explained', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  await page.getByLabel('Try forbidden actions').check()
+  const todo = page.getByRole('region', { name: 'To do' })
+  const doing = page.getByRole('region', { name: 'In progress' })
+  const card = todo.getByTestId('card').first()
+  const title = (await card.innerText()).split('\n')[0]!
+  const upper = await center(doing.getByTestId('card').nth(0))
+  const lower = await center(doing.getByTestId('card').nth(1))
+
+  const from = await center(card)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x, from.y - 10, { steps: 3 })
+  await page.mouse.move(upper.x, (upper.bottom + lower.top) / 2, { steps: 20 })
+  await page.mouse.up()
+
+  const panel = page.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('Move cards')
+  // OUTCOME_TEXT.filtered in src/demo/explain.ts (Playwright cannot import src: its JSON needs import attributes).
+  await expect(panel).toContainText("Filtered out by RLS: 0 rows affected. You can't see or touch this row.")
+  await expect(panel).toContainText('cards_update')
+  await expect(todo.getByTestId('card').first()).toContainText(title, { timeout: 3000 })
+  await expect(doing.getByTestId('card').filter({ hasText: title })).toHaveCount(0, { timeout: 3000 })
+})
+
+test('a forbidden column drag snaps back and is explained', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  const order = () => page.getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+  await expect(page.getByRole('region').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Move column / })).toHaveCount(0)
+  const before = await order()
+  const last = before.at(-1)!
+  await page.getByLabel('Try forbidden actions').check()
+
+  const from = await center(page.getByRole('button', { name: `Move column ${last}` }))
+  const first = await center(page.getByRole('region', { name: before[0]! }))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 10, from.y, { steps: 3 })
+  await page.mouse.move(first.x - 100, first.top + 40, { steps: 20 })
+  await page.mouse.up()
+
+  const panel = page.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('Edit columns')
+  // OUTCOME_TEXT.filtered in src/demo/explain.ts.
+  await expect(panel).toContainText("Filtered out by RLS: 0 rows affected. You can't see or touch this row.")
+  await expect(panel).toContainText('columns_update')
+  await expect.poll(order, { timeout: 3000 }).toEqual(before)
+})
+
+test('a narrow screen offers forbidden mode in the drawer when the rail is hidden', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('side-panel-hidden', '1'))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  await page.getByRole('button', { name: 'RLS & activity' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Side panel' })
+  await expect(drawer.getByLabel('Try forbidden actions')).toBeVisible()
+  await drawer.getByLabel('Try forbidden actions').check()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
 })

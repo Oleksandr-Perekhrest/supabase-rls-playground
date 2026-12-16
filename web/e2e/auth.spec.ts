@@ -37,11 +37,29 @@ test('edit display name persists after reload', async ({ page }) => {
   await signUp(page, 'Carol E2E')
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('menuitem', { name: 'Edit display name' }).click()
-  await page.getByLabel('Display name').fill('Renamed')
+  await page.getByLabel('Display name', { exact: true }).fill('Renamed')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: 'Account' })).toContainText('Renamed')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Account' })).toContainText('Renamed')
+})
+
+test('focus returns to the Account button after the display-name dialog and the panel toggle', async ({ page }) => {
+  await signUp(page, 'Focus E2E')
+  const account = page.getByRole('button', { name: 'Account' })
+  await account.click()
+  await page.getByRole('menuitem', { name: 'Edit display name' }).click()
+  await page.getByRole('dialog', { name: 'Edit display name' }).getByRole('button', { name: 'Cancel' }).click()
+  await expect(account).toBeFocused()
+
+  await account.click()
+  await page.getByRole('menuitem', { name: 'Edit display name' }).click()
+  await page.keyboard.press('Escape')
+  await expect(account).toBeFocused()
+
+  await account.click()
+  await page.getByRole('menuitem', { name: /RLS panel/ }).click()
+  await expect(account).toBeFocused()
 })
 
 // Records whether `secrets` ever appear in the DOM, so a one-frame flash of cached data is caught.
@@ -128,4 +146,10 @@ test("the next user in the same tab never sees the previous user's team list", a
   } finally {
     await otherCtx.close()
   }
+})
+
+test('sign up offers GitHub', async ({ page }) => {
+  await page.goto('/signup')
+  await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeVisible()
+  await expect(page.getByText('GitHub login is not configured here')).toBeVisible()
 })

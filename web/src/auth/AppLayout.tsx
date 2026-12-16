@@ -1,25 +1,60 @@
+import { useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
-import { RlsPanel } from '../demo/RlsPanel'
-import { usePanelPinned } from '../demo/prefs'
+import { usePanelPinned, useRailHidden } from '../demo/prefs'
 import { isDemoUser } from '../demo/session'
-import { ProfileMenu } from './ProfileMenu'
+import { Rail } from '../shell/Rail'
+import { RailDrawer } from '../shell/RailDrawer'
+import { RlsStrip } from '../shell/RlsStrip'
+import { SignBar } from '../shell/SignBar'
+import { useCurrentRoute } from '../shell/useCurrentRoute'
+import { useMediaQuery } from '../shell/useMediaQuery'
 import { useAuth } from './useAuth'
 
 export function AppLayout() {
   const { user } = useAuth()
   const [pinned] = usePanelPinned()
+  const { teamId, boardId } = useCurrentRoute()
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [railHidden, setRailHidden] = useRailHidden()
+  // Focus follows a user toggle only: never on mount or reload.
+  const focusAfterToggle = useRef(false)
+  const hideButton = useRef<HTMLButtonElement>(null)
+  const openButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!focusAfterToggle.current) return
+    focusAfterToggle.current = false
+    ;(railHidden ? openButton : hideButton).current?.focus()
+  }, [railHidden])
+  const toggleRail = (hidden: boolean) => {
+    focusAfterToggle.current = true
+    setRailHidden(hidden)
+  }
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  // A drawer left open across a resize must not reopen when the screen narrows again.
+  if (wide && drawerOpen) setDrawerOpen(false)
+  const panel = isDemoUser(user) || pinned
+  const hasRail = panel || (boardId !== null && teamId !== null)
   return (
-    <>
-      <header className="flex items-center justify-between border-b border-gray-200 px-6 py-3">
-        <span className="font-semibold">Team Kanban</span>
-        <ProfileMenu />
-      </header>
-      <div className="flex">
-        <div className="min-w-0 flex-1">
+    <div className="flex h-dvh flex-col bg-ground text-ink">
+      <SignBar
+        onOpenSidePanel={
+          hasRail && (!wide || railHidden) ? (wide ? () => toggleRail(false) : () => setDrawerOpen(true)) : undefined
+        }
+        sidePanelRef={openButton}
+        panel={panel}
+      />
+      {!wide && panel && <RlsStrip onOpen={() => setDrawerOpen(true)} />}
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-auto">
           <Outlet />
         </div>
-        {(isDemoUser(user) || pinned) && <RlsPanel />}
+        {wide && !railHidden && (
+          <Rail panel={panel} boardId={boardId} teamId={teamId} onHide={() => toggleRail(true)} hideRef={hideButton} />
+        )}
       </div>
-    </>
+      {!wide && hasRail && (
+        <RailDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} panel={panel} boardId={boardId} teamId={teamId} />
+      )}
+    </div>
   )
 }

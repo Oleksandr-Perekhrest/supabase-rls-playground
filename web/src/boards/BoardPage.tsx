@@ -1,20 +1,30 @@
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
+  closestCenter,
+  closestCorners,
   DndContext,
+  DragOverlay,
   KeyboardSensor,
+  MeasuringStrategy,
   PointerSensor,
   pointerWithin,
-  rectIntersection,
   useSensor,
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  type DroppableContainer,
+  type KeyboardCoordinateGetter,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
-import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
+import { useMediaQuery } from '../shell/useMediaQuery'
+import { makeAnnouncements, screenReaderInstructions } from './announcements'
 import { CardDialog } from '../cards/CardDialog'
 import { useMembers, useMyRole } from '../teams/api'
 import {
@@ -28,26 +38,102 @@ import {
   useCards,
   useColumns,
   type Board,
+  type Card,
+  type Column,
 } from './api'
-import { ActivityFeed } from './ActivityFeed'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Menu, MenuItem, MenuSeparator } from '../ui/Menu'
+import { buttonClass, fieldClass, labelClass } from '../ui/styles'
+import { CardFace } from './CardFace'
 import { ColumnView } from './ColumnView'
-import { cardsInColumn, planMove } from './moves'
+import {
+  applyColumnMove,
+  applyMove,
+  cardsInColumn,
+  columnOf,
+  dropPlan,
+  moveOver,
+  planColumnMove,
+  toLists,
+  type Lists,
+} from './moves'
 import { useBoardRealtime } from './useBoardRealtime'
 
-// Prefer the card under the pointer, then the column, so empty columns are valid drop targets.
-const collision: CollisionDetection = (args) => {
+type CollisionArgs = Parameters<CollisionDetection>[0]
+
+const typeOf = (args: CollisionArgs, id: UniqueIdentifier) =>
+  args.droppableContainers.find((c) => c.id === id)?.data.current?.type as string | undefined
+
+/**
+ * Card drags, after dnd-kit's MultipleContainers example. The card under the pointer wins.
+ * Inside a column, a pointer between cards resolves to a neighbouring card (never to the
+ * column, which would flicker the draft); below the last card or in an empty column it
+ * resolves to the column, so the card lands last. Elsewhere the last target is kept.
+ */
+function cardCollision(args: CollisionArgs, lastOver: UniqueIdentifier | null) {
+  const pointer = args.pointerCoordinates
+  // The keyboard sensor moves the collision rect onto the next card and has no pointer.
+  if (!pointer) return closestCorners(args)
   const hits = pointerWithin(args)
-  const card = hits.find((h) => args.droppableContainers.find((c) => c.id === h.id)?.data.current?.type === 'card')
+  const card = hits.find((h) => typeOf(args, h.id) === 'card')
   if (card) return [card]
-  if (hits.length > 0) return hits
-  return rectIntersection(args)
+  const column = hits.find((h) => typeOf(args, h.id) === 'column')
+  if (column) {
+    const box = args.droppableRects.get(column.id)!
+    const rects = args.droppableContainers.flatMap((c) => {
+      const rect = args.droppableRects.get(c.id)
+      return c.data.current?.type === 'card' && rect && rect.left < box.right && rect.right > box.left
+        ? [{ id: c.id, rect }]
+        : []
+    })
+    // Beside a card, in the column's side padding.
+    const beside = rects.find((c) => c.rect.top <= pointer.y && pointer.y < c.rect.bottom)
+    if (beside) return [{ id: beside.id }]
+    const below = rects.filter((c) => c.rect.top > pointer.y).sort((a, b) => a.rect.top - b.rect.top)
+    if (below.length === 0) return [{ id: column.id }]
+    const above = rects.filter((c) => c.rect.bottom <= pointer.y).sort((a, b) => b.rect.bottom - a.rect.bottom)
+    if (above.length === 0) return [{ id: below[0]!.id }]
+    // In a gap: take the neighbour on the dragged card's side, so a same-column drop lands in this gap.
+    const activeRect = args.droppableRects.get(args.active.id)
+    const fromBelow = activeRect ? activeRect.top > pointer.y : true
+    return [{ id: fromBelow ? below[0]!.id : above[0]!.id }]
+  }
+  if (lastOver !== null && args.droppableRects.has(lastOver)) return [{ id: lastOver }]
+  return closestCorners(args)
+}
+
+/** Column drags only ever target columns. */
+function boardCollision(args: CollisionArgs, lastOver: UniqueIdentifier | null) {
+  if (args.active.data.current?.type !== 'column') return cardCollision(args, lastOver)
+  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => c.data.current?.type === 'column') })
+}
+
+type DroppableContainers = Parameters<KeyboardCoordinateGetter>[1]['context']['droppableContainers']
+
+/**
+ * sortableKeyboardCoordinates filters droppables by direction only, so a picked-up column would
+ * first land on its own cards. A column drag sees only columns; a card drag sees cards and columns.
+ */
+const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+  const { active, droppableContainers } = args.context
+  if (active?.data.current?.type !== 'column') return sortableKeyboardCoordinates(event, args)
+  // A DroppableContainersMap of the same class: the getter calls getEnabled() and get() on it.
+  const ContainersMap = droppableContainers.constructor as new (entries: [UniqueIdentifier, DroppableContainer][]) => DroppableContainers
+  const columnsOnly = new ContainersMap([...droppableContainers].filter(([, c]) => c.data.current?.type === 'column'))
+  return sortableKeyboardCoordinates(event, { ...args, context: { ...args.context, droppableContainers: columnsOnly } })
+}
+
+/** Whether the dragged card's centre is below the centre of what it is over. */
+function isBelow({ active, over }: DragOverEvent): boolean {
+  const rect = active.rect.current.translated
+  return rect && over ? rect.top + rect.height / 2 > over.rect.top + over.rect.height / 2 : false
 }
 
 export function BoardPage() {
   const { boardId = '' } = useParams()
   const board = useBoard(boardId)
   return (
-    <main className="space-y-4 p-6">
+    <main className="flex h-full min-w-0 flex-col gap-4 p-6">
       <ErrorBanner error={board.error} />
       {board.data === null && <p>Board not found, or you do not have access.</p>}
       {board.data && <BoardView board={board.data} />}
@@ -67,17 +153,35 @@ function BoardView({ board }: { board: Board }) {
   const openCardId = searchParams.get('card')
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
-  const { move } = useBoardMutations(board.id)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const { move, moveColumn } = useBoardMutations(board.id)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  // The drag draft: local column order while a card is dragged. Server data applies on drop or cancel.
+  const [draft, setDraftState] = useState<Lists | null>(null)
+  const draftRef = useRef<Lists | null>(null)
+  const lastOver = useRef<UniqueIdentifier | null>(null)
+  const collision = useCallback<CollisionDetection>((args) => boardCollision(args, lastOver.current), [])
+  const [copied, setCopied] = useState(false)
+  const linkRef = useRef<HTMLInputElement>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const columnFormRef = useRef<HTMLFormElement>(null)
+  const [moreRight, setMoreRight] = useState(false)
+  const menuRef = useRef<HTMLButtonElement>(null)
+  const skipRestore = useRef(false)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [name, setName] = useState(board.name)
   const [addingColumn, setAddingColumn] = useState(false)
   const [columnName, setColumnName] = useState('')
 
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    // Enter stays free so a focused card opens its dialog; Space picks the card up.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: keyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'] },
+      scrollBehavior: reduceMotion ? 'auto' : 'smooth',
+    }),
   )
 
   const rename = useMutation({
@@ -120,38 +224,94 @@ function BoardView({ board }: { board: Board }) {
     },
   })
 
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(publicBoardLink(board.id))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      linkRef.current?.select()
+    }
+  }
+
+  function setDraft(next: Lists | null) {
+    draftRef.current = next
+    setDraftState(next)
+  }
+
+  function endDrag() {
+    setActiveId(null)
+    setDraft(null)
+    lastOver.current = null
+  }
+
+  function onDragStart(e: DragStartEvent) {
+    lastOver.current = null
+    setActiveId(String(e.active.id))
+    if (e.active.data.current?.type === 'card' && cards.data && columns.data) {
+      setDraft(toLists(cards.data, columns.data.map((c) => c.id)))
+    }
+  }
+
+  function onDragOver(e: DragOverEvent) {
+    const { active, over } = e
+    if (over) lastOver.current = over.id
+    const current = draftRef.current
+    if (!over || !current || active.data.current?.type !== 'card') return
+    const overType = over.data.current?.type
+    if (overType !== 'card' && overType !== 'column') return
+    const id = String(active.id)
+    const overId = String(over.id)
+    const overColumn = overType === 'column' ? overId : columnOf(current, overId)
+    // Within one column the sortable strategy already shows the shift; the draft only changes across columns.
+    if (overColumn === undefined || overColumn === columnOf(current, id)) return
+    const next = moveOver(current, id, { id: overId, type: overType }, isBelow(e))
+    if (next) setDraft(next)
+  }
+
+  function onColumnDragEnd({ active, over }: DragEndEvent) {
+    if (!over || over.data.current?.type !== 'column' || !columns.data) return
+    const id = String(active.id)
+    const position = planColumnMove(columns.data, id, String(over.id))
+    if (position === null) return
+    const from = columns.data.find((c) => c.id === id)!.position
+    // Synchronous, like a card drop: the columns must not flash back to the old order.
+    qc.setQueryData<Column[]>(['columns', board.id], (old) => old && applyColumnMove(old, id, position))
+    moveColumn.mutate({ columnId: id, position, from })
+  }
+
   function onDragEnd(e: DragEndEvent) {
     const { active, over } = e
-    if (!over || !cards.data) return
-    const activeId = String(active.id)
-    const moved = cards.data.find((c) => c.id === activeId)
-    if (!moved) return
-    const overId = String(over.id)
-    let columnId: string
-    let index: number
-    if (over.data.current?.type === 'column') {
-      columnId = overId
-      index = cards.data.filter((c) => c.column_id === columnId && c.id !== activeId).length
-    } else {
-      const target = cards.data.find((c) => c.id === overId)
-      if (!target) return
-      columnId = target.column_id
-      const list = cards.data
-        .filter((c) => c.column_id === columnId)
-        .sort((a, b) => a.position - b.position)
-      const overIndex = list.findIndex((c) => c.id === overId)
-      if (columnId === moved.column_id) {
-        // Same column: the card takes the slot of the card it was dropped on.
-        index = overIndex
+    if (active.data.current?.type === 'column') {
+      onColumnDragEnd(e)
+      endDrag()
+      return
+    }
+    const current = draftRef.current
+    const id = String(active.id)
+    const overType = over?.data.current?.type
+    if (over && current && cards.data && active.data.current?.type === 'card' && (overType === 'card' || overType === 'column')) {
+      const overId = String(over.id)
+      let lists = current
+      const column = columnOf(current, id)
+      if (overType === 'card' && column !== undefined && column === columnOf(current, overId)) {
+        // Same column: sortable semantics, matching the shift the user saw.
+        const list = current[column]!
+        lists = { ...current, [column]: arrayMove(list, list.indexOf(id), list.indexOf(overId)) }
       } else {
-        const rect = active.rect.current.translated
-        const below = rect ? rect.top + rect.height / 2 > over.rect.top + over.rect.height / 2 : false
-        index = overIndex + (below ? 1 : 0)
+        lists = moveOver(current, id, { id: overId, type: overType }, isBelow(e)) ?? current
+      }
+      const plan = dropPlan(cards.data, lists, id)
+      if (plan) {
+        // dropPlan found the card in cards.data. Its server place is the rollback target.
+        const moved = cards.data.find((c) => c.id === id)!
+        const from = { columnId: moved.column_id, position: moved.position }
+        // Synchronous, before the draft clears: onMutate awaits cancelQueries, which would flash the old order.
+        qc.setQueryData<Card[]>(['cards', board.id], (old) => old && applyMove(old, id, plan.columnId, plan.position))
+        move.mutate({ cardId: id, columnId: plan.columnId, position: plan.position, from })
       }
     }
-    const plan = planMove(cards.data, activeId, columnId, index)
-    if (!plan) return
-    move.mutate({ cardId: activeId, columnId: plan.columnId, position: plan.position })
+    endDrag()
   }
 
   function submit(e: FormEvent, fn: () => void) {
@@ -159,184 +319,239 @@ function BoardView({ board }: { board: Board }) {
     fn()
   }
 
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el) return
+    const update = () => setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    Array.from(el.children).forEach((c) => ro.observe(c))
+    return () => {
+      el.removeEventListener('scroll', update)
+      ro.disconnect()
+    }
+  }, [columns.data?.length, addingColumn])
+
+  useEffect(() => {
+    if (addingColumn) columnFormRef.current?.scrollIntoView({ inline: 'end', block: 'nearest' })
+  }, [addingColumn])
+
+  const activeCard = activeId ? cards.data?.find((c) => c.id === activeId) : undefined
+  const activeColumn = activeId ? columns.data?.find((c) => c.id === activeId) : undefined
+  const byId = new Map(cards.data?.map((c) => [c.id, c]))
+  // While dragging, columns follow the draft; ids deleted mid-drag are skipped.
+  const columnCards = (columnId: string): Card[] =>
+    draft
+      ? (draft[columnId] ?? []).flatMap((cardId) => byId.get(cardId) ?? [])
+      : cardsInColumn(cards.data ?? [], columnId)
+  const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
     <>
-      <div className="flex items-center gap-4">
-        <Link className="text-sm text-blue-700 hover:underline" to={`/teams/${board.team_id}`}>
-          Back to team
-        </Link>
-        <h1 className="text-2xl font-semibold">{board.name}</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 title={board.name} className="min-w-0 max-w-full truncate font-sign text-3xl font-bold uppercase tracking-wide">
+          {board.name}
+        </h1>
         {board.is_public && (
           <>
-            <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Public</span>
-            <label className="flex items-center gap-2 text-sm">
+            <span className="border border-allowed px-2 py-0.5 font-sign text-sm font-semibold uppercase tracking-wider text-allowed">
+              Public
+            </span>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 font-body text-sm">
               Public link
               <input
+                ref={linkRef}
                 readOnly
                 value={publicBoardLink(board.id)}
                 onFocus={(e) => e.currentTarget.select()}
-                className="w-80 rounded border border-gray-300 px-2 py-1 text-xs"
+                className={`${fieldClass} min-w-40 flex-1 max-w-80 !py-1 !text-xs`}
               />
             </label>
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copyLink()}>
+              {copied ? 'Copied' : 'Copy link'}
+            </button>
           </>
         )}
         {(showAction(role, 'board.rename') || showAction(role, 'board.delete') || showAction(role, 'board.publish')) && (
-          <div className="relative">
-            <button
-              type="button"
-              aria-label="Board menu"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              className="rounded border border-gray-300 px-2 py-1 text-sm"
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              ...
-            </button>
-            {menuOpen && (
-              <div role="menu" className="absolute left-0 z-30 mt-1 w-44 rounded border border-gray-200 bg-white shadow">
-                {showAction(role, 'board.rename') && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-                    onClick={() => {
-                      setName(board.name)
-                      rename.reset()
-                      setRenaming(true)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    Rename board
-                  </button>
-                )}
-                {showAction(role, 'board.publish') && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-                    onClick={() => {
-                      publish.reset()
-                      publish.mutate(!board.is_public)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    {board.is_public ? 'Make board private' : 'Make board public'}
-                  </button>
-                )}
-                {showAction(role, 'board.delete') && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="block w-full px-3 py-2 text-left text-sm text-red-700 hover:bg-gray-100"
-                    onClick={() => {
-                      remove.reset()
-                      setConfirmDelete(true)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    Delete board
-                  </button>
-                )}
-              </div>
+          <Menu
+            label="Board menu"
+            align="start"
+            triggerRef={menuRef}
+            onCloseAutoFocus={(e) => {
+              if (skipRestore.current) e.preventDefault()
+              skipRestore.current = false
+            }}
+          >
+            {showAction(role, 'board.rename') && (
+              <MenuItem
+                onSelect={() => {
+                  skipRestore.current = true // the inline form autofocuses its input
+                  setName(board.name)
+                  rename.reset()
+                  setRenaming(true)
+                }}
+              >
+                Rename board
+              </MenuItem>
             )}
-          </div>
+            {showAction(role, 'board.publish') && (
+              <MenuItem
+                onSelect={() => {
+                  publish.reset()
+                  publish.mutate(!board.is_public)
+                }}
+              >
+                {board.is_public ? 'Make board private' : 'Make board public'}
+              </MenuItem>
+            )}
+            {showAction(role, 'board.delete') && (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  danger
+                  onSelect={() => {
+                    remove.reset()
+                    setConfirmDelete(true)
+                  }}
+                >
+                  Delete board
+                </MenuItem>
+              </>
+            )}
+          </Menu>
+        )}
+        {showAction(role, 'column.create') && !addingColumn && (
+          <button
+            type="button"
+            className={buttonClass('secondary', 'sm')}
+            onClick={() => {
+              addColumn.reset()
+              setAddingColumn(true)
+            }}
+          >
+            Add column
+          </button>
         )}
       </div>
       {renaming && (
         <form onSubmit={(e) => submit(e, () => rename.mutate(name.trim()))} className="flex items-end gap-2">
-          <label className="block text-sm">
+          <label className={`${labelClass} max-w-sm flex-1`}>
             Board name
             <input
               required
               autoFocus
+              maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 block rounded border border-gray-300 px-2 py-1"
+              className={`${fieldClass} mt-1`}
             />
           </label>
-          <button type="submit" disabled={rename.isPending} className="rounded bg-gray-900 px-3 py-1.5 text-sm text-white">
+          <button type="submit" disabled={rename.isPending} className={buttonClass('primary')}>
             Save
           </button>
-          <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={() => setRenaming(false)}>
+          <button type="button" className={buttonClass('secondary')} onClick={() => setRenaming(false)}>
             Cancel
           </button>
         </form>
       )}
       {confirmDelete && (
-        <div role="dialog" aria-label="Delete board" className="space-y-3 rounded border border-gray-300 bg-white p-4 shadow">
-          <p className="text-sm">Delete "{board.name}" with all its columns and cards? This cannot be undone.</p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={remove.isPending}
-              className="rounded bg-red-700 px-3 py-1.5 text-sm text-white"
-              onClick={() => remove.mutate()}
-            >
-              Delete board
-            </button>
-            <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ConfirmDialog
+          label="Delete board"
+          confirmLabel="Delete board"
+          returnFocusRef={menuRef}
+          message={`Delete "${board.name}" with all its columns and cards? This cannot be undone.`}
+          pending={remove.isPending}
+          error={remove.error}
+          onConfirm={() => remove.mutate()}
+          onCancel={() => setConfirmDelete(false)}
+        />
       )}
-      <ErrorBanner error={rename.error ?? remove.error ?? publish.error ?? columns.error ?? cards.error ?? move.error} />
-      <div className="flex items-start gap-4">
-      <DndContext sensors={sensors} collisionDetection={collision} onDragEnd={onDragEnd}>
-        <div className="flex min-w-0 flex-1 items-start gap-4 overflow-x-auto pb-4">
-          {columns.data?.map((column) => (
-            <ColumnView
-              key={column.id}
-              boardId={board.id}
-              column={column}
-              cards={cardsInColumn(cards.data ?? [], column.id)}
-              role={role}
-              memberNames={memberNames}
-              onOpenCard={(cardId) => setSearchParams({ card: cardId })}
-            />
-          ))}
+      <ErrorBanner error={rename.error ?? publish.error ?? columns.error ?? cards.error ?? move.error ?? moveColumn.error} />
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collision}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={endDrag}
+        accessibility={{
+          announcements: makeAnnouncements(() => ({
+            cards: cards.data ?? [],
+            columns: columns.data ?? [],
+            lists: draft,
+          })),
+          screenReaderInstructions,
+        }}
+      >
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {moreRight && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-ground to-transparent" />
+        )}
+        <div ref={scrollerRef} data-testid="board-scroller" className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory items-stretch gap-5 overflow-x-auto overflow-y-hidden pb-4 sm:snap-none">
+          {columns.isPending &&
+            [0, 1, 2].map((i) => (
+              <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse bg-column" />
+            ))}
+          <SortableContext items={columns.data?.map((c) => c.id) ?? []} strategy={horizontalListSortingStrategy}>
+            {columns.data?.map((column) => (
+              <ColumnView
+                key={column.id}
+                boardId={board.id}
+                column={column}
+                cards={columnCards(column.id)}
+                role={role}
+                memberNames={memberNames}
+                onOpenCard={(cardId) => setSearchParams({ card: cardId })}
+              />
+            ))}
+          </SortableContext>
           {showAction(role, 'column.create') &&
             (addingColumn ? (
               <form
+                ref={columnFormRef}
                 onSubmit={(e) => submit(e, () => addColumn.mutate(columnName.trim()))}
-                className="w-72 shrink-0 space-y-2 rounded border border-gray-200 p-3"
+                className="w-[300px] shrink-0 space-y-2 bg-column p-3"
               >
-                <label className="block text-sm">
+                <label className={labelClass}>
                   Column name
                   <input
                     required
                     autoFocus
                     value={columnName}
                     onChange={(e) => setColumnName(e.target.value)}
-                    className="mt-1 block w-full rounded border border-gray-300 px-2 py-1"
+                    className={`${fieldClass} mt-1`}
                   />
                 </label>
                 <ErrorBanner error={addColumn.error} />
                 <div className="flex gap-2">
-                  <button type="submit" disabled={addColumn.isPending} className="rounded bg-gray-900 px-3 py-1 text-sm text-white">
+                  <button type="submit" disabled={addColumn.isPending} className={buttonClass('primary', 'sm')}>
                     Add
                   </button>
-                  <button type="button" className="rounded border px-3 py-1 text-sm" onClick={() => setAddingColumn(false)}>
+                  <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setAddingColumn(false)}>
                     Cancel
                   </button>
                 </div>
               </form>
-            ) : (
-              <button
-                type="button"
-                className="w-72 shrink-0 rounded border border-dashed border-gray-300 px-3 py-2 text-left text-sm text-gray-600"
-                onClick={() => {
-                  addColumn.reset()
-                  setAddingColumn(true)
-                }}
-              >
-                Add column
-              </button>
-            ))}
+            ) : null)}
         </div>
+        </div>
+        <DragOverlay dropAnimation={reduceMotion ? null : undefined}>
+          {activeCard ? (
+            <div data-testid="drag-overlay" className="rotate-2 shadow-xl motion-reduce:rotate-0">
+              <CardFace title={activeCard.title} assigneeName={nameOf(activeCard.assignee_id)} />
+            </div>
+          ) : activeColumn ? (
+            <div
+              data-testid="column-drag-overlay"
+              className="w-[300px] rotate-1 bg-column-head px-2 py-1 font-sign text-base font-bold uppercase tracking-wider text-column-head-ink shadow-xl motion-reduce:rotate-0"
+            >
+              <span className="block truncate">{activeColumn.name}</span>
+            </div>
+          ) : null}
+        </DragOverlay>
       </DndContext>
-      <ActivityFeed boardId={board.id} teamId={board.team_id} />
-      </div>
       {openCardId && (
         <CardDialog
           key={openCardId}

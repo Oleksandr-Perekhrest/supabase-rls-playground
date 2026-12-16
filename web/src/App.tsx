@@ -8,8 +8,10 @@ import { SignupPage } from './auth/SignupPage'
 import { BoardPage } from './boards/BoardPage'
 import { InvitePage } from './invites/InvitePage'
 import { PublicBoardPage } from './public/PublicBoardPage'
+import { DemoHome } from './demo/DemoHome'
 import { createMutationCache } from './demo/mutationCache'
 import { LandingPage } from './landing/LandingPage'
+import { NotFoundPage } from './shell/NotFoundPage'
 import { TeamPage } from './teams/TeamPage'
 import { TeamSettingsPage } from './teams/TeamSettingsPage'
 import { TeamsPage } from './teams/TeamsPage'
@@ -18,14 +20,6 @@ const queryClient: QueryClient = new QueryClient({
   mutationCache: createMutationCache(() => queryClient),
   defaultOptions: { queries: { retry: false } },
 })
-
-function Placeholder({ title }: { title: string }) {
-  return (
-    <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-    </main>
-  )
-}
 
 export default function App() {
   return (
@@ -37,6 +31,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/public/boards/:boardId" element={<PublicBoardPage />} />
+            <Route path="/demo" element={<RequireAuth><DemoHome /></RequireAuth>} />
             <Route
               element={
                 <RequireAuth>
@@ -50,7 +45,7 @@ export default function App() {
               <Route path="/boards/:boardId" element={<BoardPage />} />
               <Route path="/invite/:token" element={<InvitePage />} />
             </Route>
-            <Route path="*" element={<Placeholder title="Not found" />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

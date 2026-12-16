@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { expectRows } from '../lib/rls'
 import { supabase } from '../lib/supabase'
-import { applyMove, type Card } from './moves'
+import { applyColumnMove, applyMove, type Card, type Column } from './moves'
 
 export type Board = { id: string; team_id: string; name: string; is_public: boolean }
-export type Column = { id: string; name: string; position: number }
-export type { Card }
+export type { Card, Column }
 
 export const DEFAULT_COLUMNS = ['To do', 'In progress', 'Done']
 
@@ -141,27 +140,56 @@ export async function moveCard(cardId: string, columnId: string, position: numbe
   )
 }
 
+export async function moveColumn(columnId: string, position: number) {
+  return expectRows(await supabase.from('columns').update({ position }).eq('id', columnId).select('id'))
+}
+
 export function useBoardMutations(boardId: string) {
   const qc = useQueryClient()
   const cardsKey = ['cards', boardId]
+  const columnsKey = ['columns', boardId]
 
+  type Place = { columnId: string; position: number }
   const move = useMutation({
-    mutationFn: (v: { cardId: string; columnId: string; position: number }) =>
+    // `from`: where the card was before the drag. BoardPage applies its optimistic move before
+    // mutate(), so the cache no longer knows; other callers may leave it out.
+    mutationFn: (v: { cardId: string; columnId: string; position: number; from?: Place }) =>
       moveCard(v.cardId, v.columnId, v.position),
     meta: { action: 'card.move', boardId },
     onMutate: async (v) => {
+      const card = qc.getQueryData<Card[]>(cardsKey)?.find((c) => c.id === v.cardId)
+      const from = v.from ?? (card && { columnId: card.column_id, position: card.position })
       await qc.cancelQueries({ queryKey: cardsKey })
-      const previous = qc.getQueryData<Card[]>(cardsKey)
       qc.setQueryData<Card[]>(cardsKey, (old) => old && applyMove(old, v.cardId, v.columnId, v.position))
-      return { previous }
+      return { from }
     },
-    onError: (_e, _v, ctx) => {
-      if (ctx?.previous) qc.setQueryData(cardsKey, ctx.previous)
+    onError: (_e, v, ctx) => {
+      // Revert only this card, on the current cache: a whole-board snapshot could undo newer changes.
+      const from = ctx?.from
+      if (from) qc.setQueryData<Card[]>(cardsKey, (old) => old && applyMove(old, v.cardId, from.columnId, from.position))
     },
     onSettled: () => qc.invalidateQueries({ queryKey: cardsKey }),
   })
 
-  return { move }
+  const columnMove = useMutation({
+    // `from`: the column's position before the drag, for the same reason as `move`.
+    mutationFn: (v: { columnId: string; position: number; from?: number }) => moveColumn(v.columnId, v.position),
+    meta: { action: 'column.edit', boardId },
+    onMutate: async (v) => {
+      const from = v.from ?? qc.getQueryData<Column[]>(columnsKey)?.find((c) => c.id === v.columnId)?.position
+      await qc.cancelQueries({ queryKey: columnsKey })
+      qc.setQueryData<Column[]>(columnsKey, (old) => old && applyColumnMove(old, v.columnId, v.position))
+      return { from }
+    },
+    onError: (_e, v, ctx) => {
+      // Revert only this column, on the current cache.
+      const from = ctx?.from
+      if (from !== undefined) qc.setQueryData<Column[]>(columnsKey, (old) => old && applyColumnMove(old, v.columnId, from))
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: columnsKey }),
+  })
+
+  return { move, moveColumn: columnMove }
 }
 
 export type ActivityRow = {

@@ -1,12 +1,5 @@
-import { matchPath, useLocation } from 'react-router'
-import { useBoard } from '../boards/api'
+import { useCurrentRoute } from '../shell/useCurrentRoute'
 
-/** Runs in a parent route (AppLayout), so it matches the pathname instead of using useParams. */
 export function useCurrentTeamId(): string | null {
-  const { pathname } = useLocation()
-  const teamMatch =
-    matchPath('/teams/:teamId', pathname) ?? matchPath('/teams/:teamId/settings', pathname)
-  const boardId = matchPath('/boards/:boardId', pathname)?.params.boardId ?? null
-  const board = useBoard(boardId)
-  return teamMatch?.params.teamId ?? board.data?.team_id ?? null
+  return useCurrentRoute().teamId
 }

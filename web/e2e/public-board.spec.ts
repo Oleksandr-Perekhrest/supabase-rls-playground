@@ -125,3 +125,26 @@ test('landing links to the public demo board', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Public boards/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add card' })).toHaveCount(0)
 })
+
+test('public board has a sign bar home link', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'View a public demo board' }).click()
+  await expect(page.getByRole('heading', { name: 'Public Roadmap' })).toBeVisible()
+  await expect(page.locator('main')).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', /^\/login\?next=%2Fpublic%2Fboards%2F/)
+  const boardUrl = page.url()
+  await page.getByRole('link', { name: /Team Kanban/ }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('heading', { name: 'Team Kanban' })).toBeVisible()
+  await page.goto(boardUrl)
+  await expect(page.getByRole('heading', { name: 'Public Roadmap' })).toBeVisible()
+})
+
+test('signed-in visitor sees the account menu on the public board', async ({ page }) => {
+  await signUp(page, 'Public Visitor')
+  await page.goto('/')
+  await page.getByRole('link', { name: 'View a public demo board' }).click()
+  await expect(page.getByRole('heading', { name: 'Public Roadmap' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Account' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Log in' })).toHaveCount(0)
+})

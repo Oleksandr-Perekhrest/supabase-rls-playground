@@ -28,6 +28,9 @@ describe('describeActivity', () => {
     expect(describeActivity({ action: 'columns.insert', details: { name: 'QA' }, succeeded: true }, 'Bob', col)).toBe(
       'Bob added column "QA"',
     )
+    expect(describeActivity({ action: 'columns.update', details: { name: 'Doing' }, succeeded: true }, 'Alice', col)).toBe(
+      'Alice updated column "Doing"',
+    )
     expect(describeActivity({ action: 'card_comments.insert', details: { body: 'Nice' }, succeeded: true }, 'Bob', col)).toBe(
       'Bob commented: "Nice"',
     )
@@ -42,6 +45,9 @@ describe('describeActivity', () => {
     )
     expect(describeActivity({ action: 'card.edit', details: {}, succeeded: false }, 'Victor', col)).toBe(
       'Victor tried to edit a card — denied by RLS',
+    )
+    expect(describeActivity({ action: 'column.edit', details: {}, succeeded: false }, 'Victor', col)).toBe(
+      'Victor tried to edit a column — denied by RLS',
     )
   })
 

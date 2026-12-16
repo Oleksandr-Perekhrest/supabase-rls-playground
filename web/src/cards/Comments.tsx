@@ -5,6 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
 import { useMembers } from '../teams/api'
+import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { addComment, deleteComment, editComment, useComments } from './api'
 
 export function Comments({ cardId, teamId, boardId, role }: { cardId: string; teamId: string; boardId: string; role: Role | null }) {
@@ -53,14 +54,14 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
 
   return (
     <section role="region" aria-label="Comments" className="space-y-3">
-      <h3 className="text-sm font-semibold">Comments</h3>
+      <h3 className={signLabelClass}>Comments</h3>
       <ErrorBanner error={comments.error ?? add.error ?? edit.error ?? remove.error} />
       <ul className="space-y-2">
         {comments.data?.map((c) => {
           const isAuthor = c.author_id === user?.id
           return (
-            <li key={c.id} className="rounded border border-gray-200 p-2 text-sm">
-              <div className="text-xs text-gray-500">{names.get(c.author_id) ?? 'Former member'}</div>
+            <li key={c.id} className="border border-line p-2 font-body text-sm">
+              <div className="font-sign text-xs font-semibold uppercase tracking-wider text-muted">{names.get(c.author_id) ?? 'Former member'}</div>
               {editingId === c.id ? (
                 <form onSubmit={(e) => onEdit(e, c.id)} className="space-y-2">
                   <textarea
@@ -68,13 +69,13 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
                     required
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    className="block w-full rounded border border-gray-300 px-2 py-1"
+                    className={fieldClass}
                   />
                   <div className="flex gap-2">
-                    <button type="submit" disabled={edit.isPending} className="rounded bg-gray-900 px-2 py-1 text-xs text-white">
+                    <button type="submit" disabled={edit.isPending} className={buttonClass('primary', 'sm')}>
                       Save comment
                     </button>
-                    <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => setEditingId(null)}>
+                    <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setEditingId(null)}>
                       Cancel
                     </button>
                   </div>
@@ -87,7 +88,7 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
                   {showAction(role, 'comment.edit', { isAuthor }) && (
                     <button
                       type="button"
-                      className="text-xs text-blue-700 hover:underline"
+                      className={buttonClass('ghost', 'sm')}
                       onClick={() => {
                         edit.reset()
                         setDraft(c.body)
@@ -100,7 +101,7 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
                   {showAction(role, 'comment.delete', { isAuthor }) && (
                     <button
                       type="button"
-                      className="text-xs text-red-700 hover:underline"
+                      className={`${buttonClass('ghost', 'sm')} text-rejected`}
                       disabled={remove.isPending}
                       onClick={() => remove.mutate(c.id)}
                     >
@@ -115,16 +116,16 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
       </ul>
       {showAction(role, 'comment.create') && (
         <form onSubmit={onAdd} className="space-y-2">
-          <label className="block text-sm">
+          <label className={labelClass}>
             Add a comment
             <textarea
               required
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              className="mt-1 block w-full rounded border border-gray-300 px-2 py-1"
+              className={`${fieldClass} mt-1`}
             />
           </label>
-          <button type="submit" disabled={add.isPending} className="rounded bg-gray-900 px-3 py-1 text-sm text-white">
+          <button type="submit" disabled={add.isPending} className={buttonClass('primary', 'sm')}>
             Comment
           </button>
         </form>

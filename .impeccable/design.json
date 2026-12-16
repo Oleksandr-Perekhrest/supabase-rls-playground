@@ -1,0 +1,319 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T12:49:03.198146+00:00",
+  "title": "Design System: Team Kanban",
+  "extensions": {
+    "colorMeta": {
+      "sign-bar": {
+        "role": "neutral",
+        "displayName": "Sign Bar Navy",
+        "canonical": "#0B132B",
+        "provenance": "owner-pinned, both themes",
+        "tonalRamp": [
+          "#0B132B",
+          "#141D38",
+          "#1C2541",
+          "#2B3A55",
+          "#3A506B",
+          "#7C8FAB",
+          "#9FB0C8",
+          "#CBD5E1"
+        ]
+      },
+      "sign-sand": {
+        "role": "neutral",
+        "displayName": "Sign Sand",
+        "canonical": "#F4D6B0",
+        "provenance": "owner-pinned",
+        "tonalRamp": [
+          "#6B5A47",
+          "#8A7459",
+          "#A98E6C",
+          "#C8A67F",
+          "#DDBE95",
+          "#F4D6B0",
+          "#F3ECE2",
+          "#F7F5F0"
+        ]
+      },
+      "sign-amber": {
+        "role": "primary",
+        "displayName": "Wayfinding Amber",
+        "canonical": "#D97706",
+        "provenance": "owner-pinned (light #B45309)",
+        "tonalRamp": [
+          "#451A03",
+          "#78350F",
+          "#92400E",
+          "#B45309",
+          "#D97706",
+          "#F0A040",
+          "#F6C27A",
+          "#FBE3C0"
+        ]
+      },
+      "live-dark": {
+        "role": "secondary",
+        "displayName": "Live Cyan",
+        "canonical": "#5BC0DE",
+        "provenance": "owner-pinned (light #0284C7, text #0369A1)",
+        "tonalRamp": [
+          "#0C3A4A",
+          "#075985",
+          "#0369A1",
+          "#0284C7",
+          "#3AA7CC",
+          "#5BC0DE",
+          "#9ADAEE",
+          "#D3F0F8"
+        ]
+      },
+      "column-dark": {
+        "role": "neutral",
+        "displayName": "Dark Column",
+        "canonical": "#141D38",
+        "provenance": "derived",
+        "tonalRamp": [
+          "#0B132B",
+          "#141D38",
+          "#1C2541",
+          "#2B3A55",
+          "#3A506B",
+          "#7C8FAB",
+          "#9FB0C8",
+          "#CBD5E1"
+        ]
+      },
+      "column-light": {
+        "role": "neutral",
+        "displayName": "Light Column",
+        "canonical": "#EDEAE3",
+        "provenance": "derived",
+        "tonalRamp": [
+          "#475569",
+          "#64748B",
+          "#94A3B8",
+          "#CBD5E1",
+          "#E2E0DA",
+          "#EDEAE3",
+          "#F7F5F0",
+          "#FFFFFF"
+        ]
+      },
+      "allowed-dark": {
+        "role": "tertiary",
+        "displayName": "Allowed Green",
+        "canonical": "#4FD19A",
+        "provenance": "derived (light #047857)",
+        "tonalRamp": [
+          "#064E3B",
+          "#047857",
+          "#059669",
+          "#2FB57F",
+          "#4FD19A",
+          "#7ADEB5",
+          "#A7EBCF",
+          "#D3F6E7"
+        ]
+      },
+      "rejected-dark": {
+        "role": "tertiary",
+        "displayName": "Rejected Red",
+        "canonical": "#FF6B5F",
+        "provenance": "derived (light #B91C1C)",
+        "tonalRamp": [
+          "#450A0A",
+          "#7F1D1D",
+          "#B91C1C",
+          "#DC3F36",
+          "#FF6B5F",
+          "#FF9088",
+          "#FFB8B2",
+          "#FFDCD9"
+        ]
+      },
+      "guard-dark": {
+        "role": "tertiary",
+        "displayName": "Guard Violet",
+        "canonical": "#B8A4F5",
+        "provenance": "derived (light #6D28D9)",
+        "tonalRamp": [
+          "#2E1065",
+          "#4C1D95",
+          "#6D28D9",
+          "#8B5CF6",
+          "#B8A4F5",
+          "#CBBBF8",
+          "#DDD2FB",
+          "#EEE8FD"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "sign-display": {
+        "displayName": "Sign Display",
+        "purpose": "Landing title and Not found only."
+      },
+      "sign-heading": {
+        "displayName": "Sign Heading",
+        "purpose": "Page h1 and landing section h2."
+      },
+      "sign-label": {
+        "displayName": "Sign Label",
+        "purpose": "Rail headings, column headers, status words, counts, times."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text, fields, buttons."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Dense secondary text and form labels."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Policy names and SQL only."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "flip-in",
+        "value": "300ms ease-out, rotateX(-90deg) to 0, origin 50% 100%",
+        "purpose": "Board-line settle; finite; disabled under prefers-reduced-motion."
+      },
+      {
+        "name": "switch-transition",
+        "value": "transition-colors / transition-transform",
+        "purpose": "Switch track and thumb."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Amber action.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Add card</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;font:600 1rem 'Source Sans 3',system-ui,sans-serif;padding:8px 12px;border:1px solid;border-radius:0;cursor:pointer}.ds-btn-primary{background:#D97706;color:#0B132B;border-color:#D97706}.ds-btn-primary:hover{filter:brightness(1.1)}.ds-btn:focus-visible{outline:2px solid #F0A040;outline-offset:2px}.ds-btn:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet action with control-slate border.",
+      "html": "<button class=\"ds-btn ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;font:600 1rem 'Source Sans 3',system-ui,sans-serif;padding:8px 12px;border:1px solid;border-radius:0;cursor:pointer}.ds-btn-secondary{background:transparent;color:#F4D6B0;border-color:#7C8FAB}.ds-btn-secondary:hover{background:#141D38}.ds-btn:focus-visible{outline:2px solid #F0A040;outline-offset:2px}.ds-btn:active{background:#1C2541}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action in rejected red.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Delete</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;font:600 1rem 'Source Sans 3',system-ui,sans-serif;padding:8px 12px;border:1px solid;border-radius:0;cursor:pointer}.ds-btn-danger{background:#FF6B5F;color:#0B132B;border-color:#FF6B5F}.ds-btn-danger:hover{filter:brightness(1.1)}.ds-btn:focus-visible{outline:2px solid #F0A040;outline-offset:2px}.ds-btn:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Square text input on surface.",
+      "html": "<input class=\"ds-field\" placeholder=\"Card title\">",
+      "css": ".ds-field{width:100%;box-sizing:border-box;background:#1C2541;color:#F4D6B0;border:1px solid #7C8FAB;border-radius:0;padding:8px 12px;font:400 1rem 'Source Sans 3',system-ui,sans-serif}.ds-field::placeholder{color:#9FB0C8}.ds-field:hover{border-color:#9FB0C8}.ds-field:focus-visible{outline:2px solid #F0A040;outline-offset:2px}.ds-field:active{border-color:#F0A040}"
+    },
+    {
+      "name": "Sign Bar",
+      "kind": "nav",
+      "refersTo": "sign-bar",
+      "description": "Navy top bar with brand mark, route and sign-label triggers.",
+      "html": "<header class=\"ds-bar\"><span class=\"ds-mark\">K</span><span class=\"ds-brand\">Team Kanban</span><a class=\"ds-trigger\" href=\"#\">RLS &amp; activity</a></header>",
+      "css": ".ds-bar{display:flex;align-items:center;gap:16px;height:64px;padding:0 16px;background:#0B132B;color:#F4D6B0}.ds-mark{display:flex;width:32px;height:32px;align-items:center;justify-content:center;background:#D97706;color:#0B132B;font:700 1.25rem 'Barlow Condensed','Arial Narrow',sans-serif}.ds-brand{font:700 1.25rem 'Barlow Condensed','Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.025em}.ds-trigger{margin-left:auto;color:#F4D6B0;text-decoration:none;font:600 .875rem 'Barlow Condensed','Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.05em}.ds-trigger:hover{color:#F0A040}.ds-trigger:focus-visible{outline:2px solid #F0A040;outline-offset:2px}.ds-trigger:active{color:#D97706}"
+    },
+    {
+      "name": "Column",
+      "kind": "card",
+      "refersTo": "column",
+      "description": "300px column with slate header and a card.",
+      "html": "<section class=\"ds-col\"><div class=\"ds-head\"><span>To do</span><span>2</span></div><div class=\"ds-card\">Write the policy</div></section>",
+      "css": ".ds-col{width:300px;background:#141D38;padding-bottom:8px}.ds-head{display:flex;justify-content:space-between;background:#3A506B;color:#F4D6B0;padding:4px 8px;font:600 .875rem 'Barlow Condensed','Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.05em}.ds-card{margin:8px 8px 0;padding:8px 12px;background:#1C2541;color:#F3ECE2;border-left:4px solid #2B3A55;font:400 1rem 'Source Sans 3',system-ui,sans-serif}.ds-card:hover{border-left-color:#5BC0DE}.ds-card:focus-visible{outline:2px solid #F0A040}.ds-card:active{background:#141D38}"
+    },
+    {
+      "name": "Team Row",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Bordered row with 4px amber left rule.",
+      "html": "<li class=\"ds-row\"><span>Platform team</span><a href=\"#\">Open</a></li>",
+      "css": ".ds-row{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:#1C2541;color:#F4D6B0;border:1px solid #2B3A55;border-left:4px solid #D97706;font:400 1rem 'Source Sans 3',system-ui,sans-serif}.ds-row a{color:#F0A040}.ds-row:hover{background:#141D38}.ds-row a:focus-visible{outline:2px solid #F0A040;outline-offset:2px}.ds-row:active{background:#0B132B}"
+    },
+    {
+      "name": "Error Banner",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Surface with rejected-red border and left rule.",
+      "html": "<div class=\"ds-err\" role=\"alert\">Permission denied by policy.</div>",
+      "css": ".ds-err{background:#1C2541;color:#FF6B5F;border:1px solid #FF6B5F;border-left-width:4px;padding:8px 12px;font:400 .875rem 'Source Sans 3',system-ui,sans-serif}.ds-err:hover{border-color:#FF9088}.ds-err:focus-visible{outline:2px solid #F0A040}.ds-err:active{background:#141D38}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Departures Board",
+    "overview": "The product is a teaching surface for Postgres row-level security, dressed as airport wayfinding: dark signs with clear arrows say who you are (the identity chip, your boarding group), where you are (the Team to Board route trail) and where you may go (every RLS decision posted as a line on a departures board). It refuses the category default of a white SaaS Kanban with soft shadows and one indigo accent.",
+    "keyCharacteristics": [
+      "One dark navy sign bar at the top of every screen, identical in both themes.",
+      "Square corners everywhere; edges are drawn with 1px seams and 4px left rules, not shadows.",
+      "Amber is the only action colour; cyan means live; green, amber-orange, red and violet are reserved for RLS verdicts.",
+      "Barlow Condensed uppercase for signage, Source Sans 3 for reading, monospace only for policy names and SQL.",
+      "Both themes are contrast-tested pair by pair in `web/src/theme/tokens.ts`."
+    ],
+    "rules": [
+      {
+        "name": "The Verdict Colour Rule",
+        "body": "Green, orange, red and violet appear only where an RLS decision or guard is being reported. Never use them as decoration or as a second accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Same Bar Rule",
+        "body": "The sign bar is #0B132B with sand text in both themes; theme tokens never recolour it, and it has its own `signbar-*` variable set.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tinted-Text Rule",
+        "body": "Amber-coloured text stays off the column tint (light accent on light column is 4.18:1); the RLS status block and phone strip sit on the surface instead.",
+        "section": "colors"
+      },
+      {
+        "name": "The Drawn Edge Rule",
+        "body": "Depth comes from tone and drawn seams. A panel that needs to stand apart gets a seam or a left rule, not a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take colour from the CSS variables in `web/src/index.css` (mirrored in `web/src/theme/tokens.ts`); add a token and a contrast pair before introducing a new colour.",
+      "**Do** set every label, count, time, status word and page heading in Barlow Condensed uppercase with tracking (0.025em for headings, 0.05em for labels).",
+      "**Do** use `rounded-none` for every surface and control.",
+      "**Do** express emphasis with a 4px left rule or 1px seam, and keep the sign bar on the `signbar-*` variables.",
+      "**Do** keep monospace to policy names and SQL.",
+      "**Do** keep amber text on surface or ground, never on the column tint."
+    ],
+    "donts": [
+      "**Don't** use green, orange, red or violet outside RLS verdicts and errors.",
+      "**Don't** recolour the sign bar per theme.",
+      "**Don't** reintroduce a white SaaS Kanban look: soft shadows, rounded cards, a single indigo accent.",
+      "**Don't** carry motion beyond finite flips: the `flip-in` (300ms) animation is the board-line settle, and all animation and transitions are disabled under `prefers-reduced-motion`."
+    ]
+  }
+}

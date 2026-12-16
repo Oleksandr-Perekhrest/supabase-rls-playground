@@ -5,6 +5,10 @@ import { useBoard, useCards, useColumns, type Board, type Card } from '../boards
 import { cardsInColumn } from '../boards/moves'
 import { useComments } from '../cards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { Modal } from '../ui/Modal'
+import { CardFace } from '../boards/CardFace'
+import { buttonClass, signLabelClass } from '../ui/styles'
+import { PublicSignBar } from './PublicSignBar'
 import { usePublicProfiles, type PublicProfile } from './api'
 
 function isHttps(url: string | null | undefined): url is string {
@@ -46,23 +50,26 @@ export function PublicBoardPage() {
   const isPublic = board.data?.is_public === true
   const notPublic = !validId || (board.data !== undefined && !isPublic)
   return (
-    <main className="space-y-4 p-6">
+    <div className="flex min-h-dvh flex-col bg-ground text-ink">
+    <PublicSignBar />
+    <main className="flex-1 space-y-4 p-6">
       {isPublic && (
-        <p className="rounded bg-blue-50 px-3 py-2 text-sm text-blue-900">
-          Public board — read-only view. Anyone with this link can see it.
+        <p className="border border-l-4 border-line border-l-live bg-surface px-3 py-2 font-body text-sm">
+          Public board — read-only view. Anyone with this link can see it.{!user && ' RLS for the anon role lets you read only.'}
         </p>
       )}
       <ErrorBanner error={board.error} />
-      {notPublic && <p>This board is not public, or it does not exist.</p>}
+      {notPublic && <p className="font-body">This board is not public, or it does not exist.</p>}
       {isPublic && board.data && <PublicBoardView board={board.data} />}
       {!user && (
-        <footer className="text-sm">
-          <Link className="text-blue-700 hover:underline" to="/">
-            Try the demo
+        <footer className="font-body text-sm">
+          <Link className="text-accent-ink underline underline-offset-2" to="/">
+            Back to the landing page
           </Link>
         </footer>
       )}
     </main>
+    </div>
   )
 }
 
@@ -76,7 +83,7 @@ function PublicBoardView({ board }: { board: Board }) {
   const openCard = cards.data?.find((c) => c.id === openCardId)
   return (
     <>
-      <h1 className="text-2xl font-semibold">{board.name}</h1>
+      <h1 title={board.name} className="truncate font-sign text-3xl font-bold uppercase tracking-wide">{board.name}</h1>
       <ErrorBanner error={columns.error ?? cards.error ?? names.error} />
       <div className="flex items-start gap-4 overflow-x-auto pb-4">
         {columns.data?.map((column) => (
@@ -84,24 +91,38 @@ function PublicBoardView({ board }: { board: Board }) {
             key={column.id}
             role="region"
             aria-label={column.name}
-            className="w-72 shrink-0 space-y-2 rounded border border-gray-200 bg-gray-50 p-3"
+            className="flex w-[300px] shrink-0 flex-col bg-column"
           >
-            <h2 className="text-sm font-semibold">{column.name}</h2>
-            <ul className="space-y-2">
+            <div className="flex items-center justify-between gap-2 bg-column-head px-2 py-1 text-column-head-ink">
+              <div className="flex min-w-0 items-center gap-2 font-sign text-base font-bold uppercase tracking-wider">
+                <h2 title={column.name} className="min-w-0 truncate">
+                  {column.name}
+                </h2>
+                <span className="bg-accent px-1.5 text-sm font-semibold text-on-accent">
+                  {cardsInColumn(cards.data ?? [], column.id).length}
+                </span>
+              </div>
+            </div>
+            <ul className="flex flex-col gap-2 p-2">
               {cardsInColumn(cards.data ?? [], column.id).map((card) => (
                 <li key={card.id}>
                   <button
                     type="button"
                     data-testid="card"
                     onClick={() => setSearchParams({ card: card.id })}
-                    className="block w-full rounded border border-gray-200 bg-white px-3 py-2 text-left text-sm shadow-sm"
+                    className="block w-full min-w-0 rounded-none text-left"
                   >
-                    {card.title}
-                    {card.assignee_id && (
-                      <span className="mt-1 block text-xs text-gray-500">
-                        <PersonName profile={names.data?.get(card.assignee_id)} />
-                      </span>
-                    )}
+                    <CardFace
+                      title={card.title}
+                      assigneeName={card.assignee_id ? 'assigned' : null}
+                      avatar={
+                        card.assignee_id ? (
+                          <span className="text-xs text-muted">
+                            <PersonName profile={names.data?.get(card.assignee_id)} />
+                          </span>
+                        ) : undefined
+                      }
+                    />
                   </button>
                 </li>
               ))}
@@ -123,31 +144,23 @@ function PublicBoardView({ board }: { board: Board }) {
 
 function PublicCardDialog({ card, assignee, onClose }: { card: Card | undefined; assignee: ReactNode; onClose: () => void }) {
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-6"
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={card?.title ?? 'Card not found'}
-        className="w-full max-w-xl space-y-4 rounded bg-white p-5 shadow-lg"
-      >
+    <Modal label={card?.title ?? 'Card not found'} open onClose={onClose} className="max-w-xl overflow-y-auto">
+      <div className="space-y-4 p-5">
         {card ? (
           <>
-            <h2 className="text-lg font-semibold">{card.title}</h2>
-            <p className="whitespace-pre-wrap text-sm">{card.description}</p>
-            <p className="text-sm">Assignee: {assignee ?? 'Unassigned'}</p>
+            <h2 className="font-sign text-xl font-semibold text-ink">{card.title}</h2>
+            <p className="whitespace-pre-wrap font-body text-sm">{card.description}</p>
+            <p className="font-body text-sm">Assignee: {assignee ?? 'Unassigned'}</p>
             <PublicComments cardId={card.id} />
           </>
         ) : (
-          <p className="text-sm">This card does not exist, or it is not public.</p>
+          <p className="font-body text-sm">This card does not exist, or it is not public.</p>
         )}
-        <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={onClose}>
+        <button type="button" className={buttonClass('secondary')} onClick={onClose}>
           Close
         </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -156,12 +169,12 @@ function PublicComments({ cardId }: { cardId: string }) {
   const names = usePublicProfiles((comments.data ?? []).map((c) => c.author_id))
   return (
     <section role="region" aria-label="Comments" className="space-y-3">
-      <h3 className="text-sm font-semibold">Comments</h3>
+      <h3 className={signLabelClass}>Comments</h3>
       <ErrorBanner error={comments.error ?? names.error} />
       <ul className="space-y-2">
         {comments.data?.map((c) => (
-          <li key={c.id} className="rounded border border-gray-200 p-2 text-sm">
-            <div className="text-xs text-gray-500"><PersonName profile={names.data?.get(c.author_id)} /></div>
+          <li key={c.id} className="border border-line p-2 font-body text-sm">
+            <div className="font-sign text-xs font-semibold uppercase tracking-wider text-muted"><PersonName profile={names.data?.get(c.author_id)} /></div>
             <p className="whitespace-pre-wrap">{c.body}</p>
           </li>
         ))}

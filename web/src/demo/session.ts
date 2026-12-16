@@ -26,7 +26,7 @@ export async function startDemoSession(user: DemoUserKey): Promise<void> {
   }
   sessionStorage.setItem(DEMO_TAB_KEY, crypto.randomUUID())
   sessionStorage.setItem(DEMO_HANDOFF_KEY, JSON.stringify(tokens))
-  window.location.assign('/teams')
+  window.location.assign('/demo')
 }
 
 /** Returns false when the handoff failed and the page is navigating away: the caller must not render. */

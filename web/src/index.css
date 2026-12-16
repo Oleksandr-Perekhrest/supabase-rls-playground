@@ -1,1 +1,138 @@
 @import "tailwindcss";
+
+/* Palette: mirrored in src/theme/tokens.ts (tokens.test.ts keeps them in sync). */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #0b132b;
+  --signbar: #0b132b;
+  --surface: #1c2541;
+  --column: #141d38;
+  --column-head: #3a506b;
+  --column-head-text: #f4d6b0;
+  --line: #2b3a55;
+  --control: #7c8fab;
+  --ink: #f4d6b0;
+  --ink-card: #f3ece2;
+  --muted: #9fb0c8;
+  --accent: #d97706;
+  --accent-text: #f0a040;
+  --on-accent: #0b132b;
+  --live: #5bc0de;
+  --live-text: #5bc0de;
+  --allowed: #4fd19a;
+  --filtered: #f0a040;
+  --rejected: #ff6b5f;
+  --on-rejected: #0b132b;
+  --guard: #b8a4f5;
+  --focus: #f0a040;
+  --signbar-bg: #0b132b;
+  --signbar-ink: #f4d6b0;
+  --signbar-muted: #9fb0c8;
+  --signbar-accent: #d97706;
+  --signbar-accent-text: #f0a040;
+  --signbar-on-accent: #0b132b;
+  --signbar-line: #2b3a55;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --ground: #f7f5f0;
+  --signbar: #0b132b;
+  --surface: #ffffff;
+  --column: #edeae3;
+  --column-head: #cbd5e1;
+  --column-head-text: #475569;
+  --line: #cbd5e1;
+  --control: #64748b;
+  --ink: #0b132b;
+  --ink-card: #0b132b;
+  --muted: #475569;
+  --accent: #b45309;
+  --accent-text: #b45309;
+  --on-accent: #ffffff;
+  --live: #0284c7;
+  --live-text: #0369a1;
+  --allowed: #047857;
+  --filtered: #b45309;
+  --rejected: #b91c1c;
+  --on-rejected: #ffffff;
+  --guard: #6d28d9;
+  --focus: #0369a1;
+  --signbar-bg: #0b132b;
+  --signbar-ink: #f4d6b0;
+  --signbar-muted: #9fb0c8;
+  --signbar-accent: #d97706;
+  --signbar-accent-text: #f0a040;
+  --signbar-on-accent: #0b132b;
+  --signbar-line: #2b3a55;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-signbar: var(--signbar);
+  --color-surface: var(--surface);
+  --color-column: var(--column);
+  --color-column-head: var(--column-head);
+  --color-column-head-ink: var(--column-head-text);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-ink: var(--ink);
+  --color-ink-card: var(--ink-card);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-live: var(--live);
+  --color-live-ink: var(--live-text);
+  --color-allowed: var(--allowed);
+  --color-filtered: var(--filtered);
+  --color-rejected: var(--rejected);
+  --color-on-rejected: var(--on-rejected);
+  --color-guard: var(--guard);
+  --color-focus: var(--focus);
+  --color-signbar-ink: var(--signbar-ink);
+  --color-signbar-muted: var(--signbar-muted);
+  --color-signbar-accent: var(--signbar-accent);
+  --color-signbar-accent-ink: var(--signbar-accent-text);
+  --color-signbar-on-accent: var(--signbar-on-accent);
+  --color-signbar-line: var(--signbar-line);
+  --font-sign: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-body: 'Source Sans 3', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-ground text-ink font-body;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes flip-in {
+  from {
+    opacity: 0;
+    transform: rotateX(-90deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotateX(0);
+  }
+}
+
+.flip-in {
+  animation: flip-in 300ms ease-out both;
+  transform-origin: 50% 100%;
+}
