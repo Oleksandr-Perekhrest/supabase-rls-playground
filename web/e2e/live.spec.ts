@@ -91,6 +91,69 @@ test('a card created elsewhere flips in on the other window but not on the creat
   await context.close()
 })
 
+// A running slide: a transform animation on a list item (the card) or a column wrapper.
+const sliding = () =>
+  document.getAnimations().some((a) => {
+    const effect = a.effect as KeyframeEffect | null
+    return effect?.target?.tagName === 'LI' && a.playState === 'running' && 'transform' in (effect.getKeyframes()[0] ?? {})
+  })
+
+test('a card moved elsewhere slides in the other window but not in the mover', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  await addCard(page, 'Slide card')
+  await expect(member.getByRole('button', { name: 'Slide card', exact: true })).toBeVisible()
+  const slid = member.waitForFunction(sliding, null, { polling: 'raf' })
+  const dialog = await openCard(page, 'Slide card')
+  await dialog.getByLabel('Column').selectOption({ label: 'Done' })
+  await expect(member.getByRole('region', { name: 'Done' }).getByRole('button', { name: 'Slide card', exact: true })).toBeVisible()
+  await slid
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('region', { name: 'Done' }).getByRole('button', { name: 'Slide card', exact: true })).toBeVisible()
+  expect(await page.evaluate(sliding)).toBe(false)
+  await context.close()
+})
+
+test('revisiting a board does not animate it as new', async ({ page }) => {
+  await signUp(page, 'Revisit Owner')
+  await page.getByRole('button', { name: 'Create team' }).click()
+  await page.getByLabel('Team name').fill('Revisit Team')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Revisit Team' }).click()
+  const urls: Record<string, string> = {}
+  for (const name of ['Board One', 'Board Two']) {
+    await page.getByRole('button', { name: 'New board' }).click()
+    await page.getByLabel('Board name').fill(name)
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByRole('link', { name: name }).click()
+    await expect(page.getByRole('region', { name: 'Done' })).toBeVisible()
+    await addCard(page, `${name} card`)
+    urls[name] = page.url()
+    await page.goBack()
+  }
+  // Both boards are cached now. The route has no board-to-board link, so move between them
+  // in place (the router listens for popstate) instead of through the team page.
+  const goTo = (url: string) =>
+    page.evaluate((u) => {
+      history.pushState(null, '', u)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }, new URL(url).pathname)
+  await page.getByRole('link', { name: 'Board One' }).click()
+  await expect(page.getByRole('button', { name: 'Board One card', exact: true })).toBeVisible()
+  await page.evaluate(() => {
+    const w = window as unknown as { __animated: boolean }
+    w.__animated = false
+    new MutationObserver(() => {
+      if (document.querySelector('.motion-created, .motion-column-deleted, .motion-deleted')) w.__animated = true
+    }).observe(document.body, { subtree: true, childList: true, attributes: true })
+  })
+  await goTo(urls['Board Two']!)
+  await expect(page.getByRole('button', { name: 'Board Two card', exact: true })).toBeVisible()
+  await goTo(urls['Board One']!)
+  await expect(page.getByRole('button', { name: 'Board One card', exact: true })).toBeVisible()
+  await page.waitForTimeout(600)
+  expect(await page.evaluate(() => (window as unknown as { __animated: boolean }).__animated)).toBe(false)
+})
+
 test('under reduced motion a card created elsewhere lands without running animations', async ({ page, browser }) => {
   const { member, context } = await twoWindows(page, browser)
   await member.emulateMedia({ reducedMotion: 'reduce' })

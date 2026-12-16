@@ -9,7 +9,7 @@ import { createCard, deleteColumn, renameColumn, type Card, type Column } from '
 import { CardFace } from './CardFace'
 import { CardTile } from './CardTile'
 import { useLiveAction } from '../live/useLiveAction'
-import { goneItem, markOwn } from '../live/useResultMotion'
+import { goneItem, markOwn, useFlip } from '../live/useResultMotion'
 import type { CardChange, ColumnChange } from '../live/changes'
 import { LiveSkeleton } from '../live/LiveSkeleton'
 import { LiveTag } from '../live/LiveTag'
@@ -42,6 +42,9 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging, isOver, active } =
     useSortable({ id: column.id, data: { type: 'column' }, disabled: { draggable: !canEditColumn, droppable: false } })
   const menuRef = useRef<HTMLButtonElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+  // The slide runs on the inner wrapper: the section carries dnd-kit's own transform.
+  useFlip(innerRef, column.id, motion === 'moved')
   const skipRestore = useRef(false)
   const titleRef = useRef<HTMLInputElement>(null)
   const [renaming, setRenaming] = useState(false)
@@ -120,10 +123,9 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={`flex max-h-full min-h-0 w-[300px] shrink-0 snap-start flex-col bg-column ${
         isOver && active?.data.current?.type === 'card' ? 'outline outline-2 outline-accent' : ''
-      } ${isDragging ? 'outline-dashed outline-2 outline-line *:opacity-0' : ''} ${
-        motion === 'moved' ? 'motion-column-moved' : ''
-      }`}
+      } ${isDragging ? 'outline-dashed outline-2 outline-line *:opacity-0' : ''}`}
     >
+      <div ref={innerRef} className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-2 bg-column-head px-2 py-1 text-column-head-ink">
         {canEditColumn && (
           <button
@@ -288,6 +290,7 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
             Add card
           </button>
         ))}
+      </div>
       </div>
     </section>
   )

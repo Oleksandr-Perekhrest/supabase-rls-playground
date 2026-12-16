@@ -1,8 +1,10 @@
+import { useRef } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Card } from './api'
 import type { CardChange } from '../live/changes'
 import { LiveTag } from '../live/LiveTag'
+import { useFlip } from '../live/useResultMotion'
 import { cardTag } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
 import { CardFace } from './CardFace'
@@ -27,10 +29,12 @@ export function CardTile({
     data: { type: 'card', columnId: card.column_id },
     disabled,
   })
+  const liRef = useRef<HTMLLIElement>(null)
+  useFlip(liRef, card.id, motion === 'moved')
   const me = useLiveMe()
   const tag = cardTag(useLiveSignals(boardId), card.id, me)
   return (
-    <li className={motion ? `motion-${motion}` : undefined}>
+    <li ref={liRef} className={motion && motion !== 'moved' ? `motion-${motion}` : undefined}>
       <button
         type="button"
         ref={setNodeRef}

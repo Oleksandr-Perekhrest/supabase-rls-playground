@@ -144,7 +144,7 @@ export function BoardPage() {
       {board.data === null && <p>Board not found, or you do not have access.</p>}
       {board.data && (
         <BoardLiveProvider boardId={board.data.id}>
-          <BoardView board={board.data} />
+          <BoardView key={board.data.id} board={board.data} />
         </BoardLiveProvider>
       )}
     </main>
@@ -377,9 +377,13 @@ function BoardView({ board }: { board: Board }) {
     draft
       ? (draft[columnId] ?? []).flatMap((cardId) => byId.get(cardId) ?? [])
       : cardsInColumn(cards.data ?? [], columnId)
+  // Columns others just deleted stay in their slot while they collapse.
   const goneColumns = [...columnMotion]
     .filter(([, kind]) => kind === 'deleted')
     .flatMap(([id]) => goneItem<Column>(id) ?? [])
+  const columnIds = new Set(columns.data?.map((c) => c.id))
+  const columnsWithGone =
+    goneColumns.length === 0 ? (columns.data ?? []) : [...(columns.data ?? []), ...goneColumns].sort((a, b) => a.position - b.position)
   const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
     <>
@@ -530,7 +534,16 @@ function BoardView({ board }: { board: Board }) {
               <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse bg-column" />
             ))}
           <SortableContext items={columns.data?.map((c) => c.id) ?? []} strategy={horizontalListSortingStrategy}>
-            {columns.data?.map((column) => (
+            {columnsWithGone.map((column) =>
+              !columnIds.has(column.id) ? (
+                <div
+                  key={column.id}
+                  aria-hidden="true"
+                  className="motion-column-deleted h-40 w-[300px] shrink-0 bg-column px-2 py-1 font-sign text-base font-bold uppercase tracking-wider text-column-head-ink"
+                >
+                  <span className="block truncate bg-column-head">{column.name}</span>
+                </div>
+              ) : (
               <ColumnView
                 key={column.id}
                 boardId={board.id}
@@ -542,17 +555,9 @@ function BoardView({ board }: { board: Board }) {
                 memberNames={memberNames}
                 onOpenCard={(cardId) => setSearchParams({ card: cardId })}
               />
-            ))}
+              ),
+            )}
           </SortableContext>
-          {goneColumns.map((column) => (
-            <div
-              key={column.id}
-              aria-hidden="true"
-              className="motion-column-deleted h-40 w-[300px] shrink-0 bg-column px-2 py-1 font-sign text-base font-bold uppercase tracking-wider text-column-head-ink"
-            >
-              <span className="block truncate bg-column-head">{column.name}</span>
-            </div>
-          ))}
           {showAction(role, 'column.create') &&
             (addingColumn ? (
               <form
