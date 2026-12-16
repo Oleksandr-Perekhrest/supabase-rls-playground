@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { loadEnv } from './admin'
 import { demoLogin } from './demo'
 import { inviteAndJoin, signUp } from './helpers'
 
@@ -275,4 +276,26 @@ test('the demo board shows the ghosts', async ({ page }) => {
   await page.keyboard.press('Tab')
   await expect(dan.getByTestId('presence-tooltip')).toBeVisible()
   await expect(dan.getByTestId('presence-tooltip')).toHaveText('Dan (ghost)')
+})
+
+test('an Olena ghost attempt is announced, denied by RLS, logged and cleared', async ({ page }) => {
+  await demoLogin(page, 'Bob (member)')
+  const env = loadEnv()
+  const boardId = page.url().split('/').pop()!
+  // The tick announces, waits delay_ms, then acts. Do not await it before watching the board.
+  const tick = fetch(`${env.VITE_SUPABASE_URL}/functions/v1/ghost-tick`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', apikey: env.VITE_SUPABASE_ANON_KEY!, 'x-cron-secret': env.CRON_SECRET! },
+    body: JSON.stringify({ ghost: 'olena', action: 'attempt_edit', delay_ms: 3000, board_id: boardId }),
+  }).then((r) => r.json() as Promise<{ card_id?: string; outcome?: string }>)
+
+  const editing = page.getByTestId('live-tag').filter({ hasText: /^Olena is editing/ })
+  await expect(editing).toBeVisible({ timeout: 10_000 })
+  const denied = page.getByTestId('live-tag').filter({ hasText: 'Olena: DENIED' })
+  await expect(denied).toBeVisible({ timeout: 10_000 })
+  // The single visually hidden announcer says it once.
+  await expect(page.getByRole('status').filter({ hasText: "Olena's edit was denied by RLS" })).toHaveCount(1)
+  await expect(page.getByRole('complementary', { name: 'Activity' })).toContainText('Olena tried to edit a card — denied by RLS')
+  await expect(denied).toHaveCount(0, { timeout: 4_000 })
+  expect((await tick).outcome).toBe('denied')
 })
