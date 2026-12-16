@@ -143,6 +143,10 @@ Live signals ("Bob is editing") are cosmetic. The sender declares its own name i
 nothing checks it, and on a public board any signed-in reader may send them. They never authorize
 anything: every real change still goes through the table policies above. The ghost avatars in the
 board header come from the `board_ghosts` RPC (the board's ghost members), not from real presence.
+
+On a public board, signed-in readers' display names appear in live signals and in the presence row for
+everyone who can read the board, signed-out visitors included. Names are chosen by the user and are
+cosmetic, but they are visible.
 Tests: [`web/tests/integration/live-channel.test.ts`](web/tests/integration/live-channel.test.ts).
 
 ## Rules that are not RLS
@@ -325,7 +329,8 @@ Everything below stays on free tiers.
 | Other Edge Function calls | low thousands | — |
 | DB size | < 50 MB (reset daily) | 500 MB |
 | Storage | < 100 MB (1 MB cap, reset daily) | 1 GB |
-| Realtime connections | handful | 200 |
+| Realtime connections | handful | 200 concurrent peak |
+| Realtime messages | ~0.2M/month from ghosts (about 4 per minute, plus a few per visitor) | 2M/month (also 100 messages/s) |
 | CloudFront | ≪ 1 GB/month | 1 TB always free |
 | S3 | few MB | pennies (credits, then Paid plan) |
 

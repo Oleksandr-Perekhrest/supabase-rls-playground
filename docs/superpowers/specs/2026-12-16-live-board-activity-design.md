@@ -189,6 +189,9 @@ does not mean "same person". Identity is therefore per **browser**:
   than the receiver could already read from the board.
 - The payload's actor is self-declared by the sender. Spoofing another name in a cosmetic signal is
   accepted. It cannot change data. Document this honestly in the README.
+- On a public board, signed-in readers' display names (and their presence) reach everyone who can read
+  the board, signed-out visitors included. Names are user-chosen and cosmetic, but they are visible;
+  the README says so.
 - pgTAP covers each policy branch: member, viewer, outsider, anon on a public board, and anon on a
   private board. It covers both receive and send, using rolled-back transactions as the existing
   tests do.

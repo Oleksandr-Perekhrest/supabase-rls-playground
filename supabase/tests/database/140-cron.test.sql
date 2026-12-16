@@ -26,7 +26,9 @@ select is(private.ghost_tick_due('2026-12-16 03:00:00+00'), false, 'no tick at 0
 select is(private.ghost_tick_due('2026-12-16 03:01:30+00'), false, 'no tick during the 03:01 reset');
 select is(private.ghost_tick_due('2026-12-16 03:02:59+00'), false, 'no tick at 03:02 UTC');
 select is(private.ghost_tick_due('2026-12-16 03:03:00+00'), true, 'ticks resume at 03:03 UTC');
+set local time zone 'Europe/Kyiv';
 select is(private.ghost_tick_due('2026-12-16 05:01:00+02'), false, 'evaluated in UTC, not session time zone');
+reset time zone;
 
 select * from finish();
 rollback;

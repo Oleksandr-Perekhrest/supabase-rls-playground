@@ -22,7 +22,7 @@ export function PresenceRow({ boardId }: { boardId: string }) {
   return (
     <ul aria-label="On this board" className="flex items-center -space-x-1">
       {shown.map((a) => (
-        <li key={a.key} title={label(a)} aria-label={label(a)}>
+        <li key={a.key} aria-label={label(a)}>
           <Chip
             name={label(a)}
             className={a.self ? 'border-live' : a.ghost ? 'border-dashed border-line' : 'border-line'}

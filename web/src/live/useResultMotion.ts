@@ -162,6 +162,7 @@ export function useFlip(ref: RefObject<HTMLElement | null>, id: string, moved: b
         const frames = [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }]
         const opts = { duration: FLIP_MS, easing: 'ease-out' }
         const settle = () => {
+          if (!el.isConnected) return
           const r = el.getBoundingClientRect()
           spots.set(id, { x: r.left, y: r.top, px: r.left, py: r.top, at: 0 })
         }
@@ -174,7 +175,10 @@ export function useFlip(ref: RefObject<HTMLElement | null>, id: string, moved: b
             [{ transform: 'none' }, { transform: `translate(${-dx}px, ${-dy}px)` }],
             { ...opts, fill: 'forwards' },
           )
+          let finished = false
           const done = () => {
+            if (finished) return
+            finished = true
             stop.current = null
             copy.remove()
             el.style.visibility = ''

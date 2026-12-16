@@ -127,20 +127,46 @@ describe('private board live channel', () => {
   it('a public channel with the same topic hears nothing', async () => {
     const eveHeard: Heard[] = []
     const bobHeard: Heard[] = []
-    const e = listen(channel(eve.client, topic, { private: false }), eveHeard)
-    const b = listen(channel(bob.client, topic, { private: true }), bobHeard)
-    const v = channel(victor.client, topic, { private: true })
+    const synced = () => undefined
+    const e = listen(channel(eve.client, topic, { private: false, presenceKey: 'eve-client' }), eveHeard).on(
+      'presence',
+      { event: 'sync' },
+      synced,
+    )
+    const b = listen(channel(bob.client, topic, { private: true, presenceKey: 'bob-client' }), bobHeard).on(
+      'presence',
+      { event: 'sync' },
+      synced,
+    )
+    const v = channel(victor.client, topic, { private: true, presenceKey: 'victor-client' }).on(
+      'presence',
+      { event: 'sync' },
+      synced,
+    )
     expect(await join(e)).toBe('SUBSCRIBED')
     expect(await join(b)).toBe('SUBSCRIBED')
     expect(await join(v)).toBe('SUBSCRIBED')
+
+    // Presence on the private channel; positive control: bob sees victor, so tracking works.
+    await b.track({ userId: bob.id, name: 'Bob', clientId: 'bob-client' })
+    await v.track({ userId: victor.id, name: 'Victor', clientId: 'victor-client' })
+    await e.track({ userId: eve.id, name: 'Eve', clientId: 'eve-client' })
+    await waitFor(() => Object.keys(b.presenceState()).includes('victor-client'))
 
     // Victor's message reaching bob proves the private side is live, so eve's silence is not vacuous.
     const sid = crypto.randomUUID()
     await v.send({ type: 'broadcast', event: 'live', payload: { sid } })
     await b.send({ type: 'broadcast', event: 'live', payload: { sid } })
+    // Reverse direction: eve's public-channel send must not reach the private channel.
+    const fromEve = crypto.randomUUID()
+    await e.send({ type: 'broadcast', event: 'live', payload: { sid: fromEve } })
     await waitFor(() => bobHeard.some((m) => m.payload.sid === sid))
     await quiet(3000)
     expect(eveHeard).toEqual([])
+    expect(bobHeard.filter((m) => m.payload.sid === fromEve)).toEqual([])
+    // Presence isolation: eve's public channel holds only her own key, and bob never sees hers.
+    expect(Object.keys(e.presenceState())).toEqual(['eve-client'])
+    expect(Object.keys(b.presenceState()).sort()).toEqual(['bob-client', 'victor-client'])
   })
 
   it('presence lists both members', async () => {
