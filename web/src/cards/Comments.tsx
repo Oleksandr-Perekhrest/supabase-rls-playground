@@ -3,12 +3,18 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
+import { COMMENT_IDLE_MS } from '../live/protocol'
+import { typingOn } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
+import { useLiveAction } from '../live/useLiveAction'
 import type { Role } from '../lib/types'
 import { useMembers } from '../teams/api'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { addComment, deleteComment, editComment, useComments } from './api'
 
-export function Comments({ cardId, teamId, boardId, role }: { cardId: string; teamId: string; boardId: string; role: Role | null }) {
+type Props = { cardId: string; cardTitle: string; teamId: string; boardId: string; role: Role | null }
+
+export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   const { user } = useAuth()
   const showAction = useShowAction()
   const qc = useQueryClient()
@@ -17,6 +23,8 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
   const [body, setBody] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const liveComment = useLiveAction('card.comment', { idleMs: COMMENT_IDLE_MS })
+  const typing = typingOn(useLiveSignals(boardId), cardId, useLiveMe())
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['comments', cardId] })
   const add = useMutation({
@@ -45,7 +53,17 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
 
   function onAdd(e: FormEvent) {
     e.preventDefault()
+    liveComment.end()
     add.mutate(body.trim())
+  }
+  function onBodyChange(value: string) {
+    setBody(value)
+    if (value === '') {
+      liveComment.end()
+      return
+    }
+    liveComment.start({ cardId, title: cardTitle })
+    liveComment.touch()
   }
   function onEdit(e: FormEvent, id: string) {
     e.preventDefault()
@@ -56,6 +74,11 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
     <section role="region" aria-label="Comments" className="space-y-3">
       <h3 className={signLabelClass}>Comments</h3>
       <ErrorBanner error={comments.error ?? add.error ?? edit.error ?? remove.error} />
+      {typing.length > 0 && (
+        <p data-testid="live-typing" className="font-body text-sm text-live-ink">
+          {typing.join(', ')} {typing.length > 1 ? 'are' : 'is'} typing…
+        </p>
+      )}
       <ul className="space-y-2">
         {comments.data?.map((c) => {
           const isAuthor = c.author_id === user?.id
@@ -121,7 +144,7 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
             <textarea
               required
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => onBodyChange(e.target.value)}
               className={`${fieldClass} mt-1`}
             />
           </label>

@@ -94,3 +94,53 @@ test('a card button keeps its accessible name while tagged', async ({ page, brow
   await page.mouse.up()
   await context.close()
 })
+
+async function openCard(page: Page, title: string) {
+  await page.getByRole('button', { name: title, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: title })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+test('typing a comment shows on the card and in the open dialog elsewhere', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  await addCard(page, 'Chat card')
+  await expect(member.getByRole('button', { name: 'Chat card', exact: true })).toBeVisible()
+  const dialogA = await openCard(page, 'Chat card')
+  const dialogB = await openCard(member, 'Chat card')
+  await dialogA.getByLabel('Add a comment').pressSequentially('hel')
+  const typedAt = Date.now()
+  await expect(dialogB.getByTestId('live-typing')).toHaveText('Live Owner is typing…')
+  await dialogB.getByRole('button', { name: 'Close' }).click()
+  const tag = member.getByTestId('live-tag')
+  await expect(tag).toHaveText('Live Owner is typing a comment')
+  // Idle end (5 s), not expiry (8 s after the last keystroke).
+  await expect(tag).toHaveCount(0, { timeout: 7_500 })
+  expect(Date.now() - typedAt).toBeLessThan(8_000)
+  await context.close()
+})
+
+test('editing the title shows "editing" on the card', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  await addCard(page, 'Edit card')
+  await expect(member.getByRole('button', { name: 'Edit card', exact: true })).toBeVisible()
+  const dialog = await openCard(page, 'Edit card')
+  await dialog.getByLabel('Title').pressSequentially('!')
+  await expect(member.getByTestId('live-tag')).toHaveText('Live Owner is editing')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(member.getByTestId('live-tag')).toHaveCount(0, { timeout: 5_000 })
+  await context.close()
+})
+
+test('a window closed mid-typing clears the tag', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  await addCard(page, 'Close card')
+  await expect(member.getByRole('button', { name: 'Close card', exact: true })).toBeVisible()
+  const dialog = await openCard(page, 'Close card')
+  await dialog.getByLabel('Add a comment').pressSequentially('abc')
+  const tag = member.getByTestId('live-tag')
+  await expect(tag).toHaveText('Live Owner is typing a comment')
+  await page.close({ runBeforeUnload: true })
+  await expect(tag).toHaveCount(0, { timeout: 10_000 })
+  await context.close()
+})

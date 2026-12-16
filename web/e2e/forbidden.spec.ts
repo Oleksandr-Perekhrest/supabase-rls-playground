@@ -36,7 +36,7 @@ test('a viewer edit is filtered by RLS, never shown as saved, and logged', async
   await expect(b.getByRole('button', { name: 'Add card' })).toHaveCount(0)
 
   // Baseline on page A: the newest feed entry is Bob's own create, so no stale denial can satisfy the final check.
-  const feed = page.getByRole('complementary', { name: 'Activity' }).getByRole('listitem')
+  const feed = page.getByRole('complementary', { name: 'Activity' }).getByRole('listitem').filter({ hasNot: page.getByText('LIVE', { exact: true }) })
   await expect(feed.first()).toContainText(`Bob created card "Forbidden ${s}"`)
 
   await b.getByLabel('Try forbidden actions').check()

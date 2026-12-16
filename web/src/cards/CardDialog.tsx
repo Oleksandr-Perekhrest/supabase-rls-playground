@@ -5,6 +5,7 @@ import { cardsInColumn } from '../boards/moves'
 import { useBoardMutations, useCards, useColumns, type Board, type Card } from '../boards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
+import { useLiveAction } from '../live/useLiveAction'
 import { positionForDrop } from '../lib/position'
 import { useMembers, useMyRole } from '../teams/api'
 import { deleteCard, updateCard } from './api'
@@ -60,6 +61,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const [description, setDescription] = useState(card.description)
   const [assigneeId, setAssigneeId] = useState(card.assignee_id ?? '')
   const [confirming, setConfirming] = useState(false)
+  const liveEdit = useLiveAction('card.edit')
 
   const canEdit = showAction(role, 'card.edit')
   const canDelete = showAction(role, 'card.delete', { isCreator: card.created_by === user?.id })
@@ -72,6 +74,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       onClose()
     },
+    onSettled: () => liveEdit.end(),
   })
   const remove = useMutation({
     mutationFn: () => deleteCard(card.id),
@@ -82,6 +85,11 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     },
     onError: () => setConfirming(false),
   })
+
+  function close() {
+    liveEdit.end()
+    onClose()
+  }
 
   function onSave(e: FormEvent) {
     e.preventDefault()
@@ -100,15 +108,21 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const assigneeKnown = assigneeId === '' || members.data?.some((m) => m.user_id === assigneeId)
 
   return (
-    <Shell label={card.title} onClose={onClose}>
+    <Shell label={card.title} onClose={close}>
       <form onSubmit={onSave} className="space-y-4">
         <label className={labelClass}>
           Title
-          <input required disabled={!canEdit} value={title} onChange={(e) => setTitle(e.target.value)} className={fieldClass} />
+          <input required disabled={!canEdit} value={title} onChange={(e) => {
+              liveEdit.start({ cardId: card.id, title: card.title })
+              setTitle(e.target.value)
+            }} className={fieldClass} />
         </label>
         <label className={labelClass}>
           Description
-          <textarea disabled={!canEdit} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} className={fieldClass} />
+          <textarea disabled={!canEdit} rows={4} value={description} onChange={(e) => {
+              liveEdit.start({ cardId: card.id, title: card.title })
+              setDescription(e.target.value)
+            }} className={fieldClass} />
         </label>
         <label className={labelClass}>
           Assignee
@@ -144,7 +158,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
               Save
             </button>
           )}
-          <CloseButton onClose={onClose} />
+          <CloseButton onClose={close} />
           <span className="flex-1" aria-hidden="true" />
           {canDelete && (
             <button
@@ -161,7 +175,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
         </div>
       </form>
       <Attachments cardId={card.id} teamId={board.team_id} boardId={board.id} role={role} />
-      <Comments cardId={card.id} teamId={board.team_id} boardId={board.id} role={role} />
+      <Comments cardId={card.id} cardTitle={card.title} teamId={board.team_id} boardId={board.id} role={role} />
       {confirming && (
         <ConfirmDialog
           label="Delete card"
