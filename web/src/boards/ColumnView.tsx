@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -7,6 +7,11 @@ import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
 import { createCard, deleteColumn, renameColumn, type Card, type Column } from './api'
 import { CardTile } from './CardTile'
+import { useLiveAction } from '../live/useLiveAction'
+import { LiveSkeleton } from '../live/LiveSkeleton'
+import { LiveTag } from '../live/LiveTag'
+import { addingCards, columnTag } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { GripIcon } from '../ui/icons'
 import { Menu, MenuItem } from '../ui/Menu'
@@ -37,6 +42,23 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
+  const signals = useLiveSignals(boardId)
+  const me = useLiveMe()
+  const tag = columnTag(signals, column.id, me)
+  const skeletons = addingCards(signals, column.id, me)
+  const addLive = useLiveAction('card.add')
+  const renameLive = useLiveAction('column.rename')
+  // The signal runs for as long as the composer or the rename form is open.
+  useEffect(() => {
+    if (adding) addLive.start({ columnId: column.id })
+    else addLive.end()
+  }, [adding, column.id, addLive])
+  useEffect(() => {
+    if (renaming) renameLive.start({ columnId: column.id, title: column.name })
+    else renameLive.end()
+    // The title is a snapshot from the moment the form opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renaming, column.id, renameLive])
 
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['columns', boardId] }),
@@ -192,6 +214,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           onCancel={() => setConfirmDelete(false)}
         />
       )}
+      {tag && <LiveTag tag={tag} />}
       <ErrorBanner error={rename.error ?? add.error} />
       <div data-testid="column-scroll" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
@@ -200,6 +223,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           {cards.map((card) => (
             <CardTile
               key={card.id}
+              boardId={boardId}
               card={card}
               disabled={!canEdit}
               assigneeName={card.assignee_id ? (memberNames.get(card.assignee_id) ?? 'Former member') : null}
@@ -207,6 +231,9 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           ))}
         </ul>
       </SortableContext>
+      {skeletons.map((label, i) => (
+        <LiveSkeleton key={`${label}-${i}`} label={label} verb="adding a card" />
+      ))}
       {canAddCard &&
         (adding ? (
           <form onSubmit={onAdd} className="space-y-2">

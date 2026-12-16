@@ -1,14 +1,19 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Card } from './api'
+import { LiveTag } from '../live/LiveTag'
+import { cardTag } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
 import { CardFace } from './CardFace'
 
 export function CardTile({
+  boardId,
   card,
   disabled,
   assigneeName,
   onOpen,
 }: {
+  boardId: string
   card: Card
   disabled: boolean
   assigneeName: string | null
@@ -19,6 +24,8 @@ export function CardTile({
     data: { type: 'card', columnId: card.column_id },
     disabled,
   })
+  const me = useLiveMe()
+  const tag = cardTag(useLiveSignals(boardId), card.id, me)
   return (
     <li>
       <button
@@ -34,9 +41,14 @@ export function CardTile({
         }`}
       >
         <span className={`block ${isDragging ? 'opacity-0' : ''}`}>
-          <CardFace title={card.title} assigneeName={assigneeName} />
+          <CardFace
+            title={card.title}
+            assigneeName={assigneeName}
+            live={tag ? (tag.denied ? 'denied' : 'live') : undefined}
+          />
         </span>
       </button>
+      {tag && <LiveTag tag={tag} />}
     </li>
   )
 }

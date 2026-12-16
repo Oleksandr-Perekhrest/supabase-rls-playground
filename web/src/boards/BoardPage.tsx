@@ -23,6 +23,10 @@ import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyb
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { BoardLiveProvider } from '../live/BoardLiveProvider'
+import { LiveSkeleton } from '../live/LiveSkeleton'
+import { addingColumns } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
+import { useLiveAction } from '../live/useLiveAction'
 import { useShowAction } from '../demo/prefs'
 import { useMediaQuery } from '../shell/useMediaQuery'
 import { makeAnnouncements, screenReaderInstructions } from './announcements'
@@ -136,7 +140,11 @@ export function BoardPage() {
     <main className="flex h-full min-w-0 flex-col gap-4 p-6">
       <ErrorBanner error={board.error} />
       {board.data === null && <p>Board not found, or you do not have access.</p>}
-      {board.data && <BoardView board={board.data} />}
+      {board.data && (
+        <BoardLiveProvider boardId={board.data.id}>
+          <BoardView board={board.data} />
+        </BoardLiveProvider>
+      )}
     </main>
   )
 }
@@ -171,6 +179,16 @@ function BoardView({ board }: { board: Board }) {
   const [name, setName] = useState(board.name)
   const [addingColumn, setAddingColumn] = useState(false)
   const [columnName, setColumnName] = useState('')
+  const signals = useLiveSignals(board.id)
+  const me = useLiveMe()
+  const columnSkeletons = addingColumns(signals, me)
+  const addColumnLive = useLiveAction('column.add')
+  const cardMoveLive = useLiveAction('card.move')
+  const columnMoveLive = useLiveAction('column.move')
+  useEffect(() => {
+    if (addingColumn) addColumnLive.start({})
+    else addColumnLive.end()
+  }, [addingColumn, addColumnLive])
 
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const sensors = useSensors(
@@ -239,6 +257,8 @@ function BoardView({ board }: { board: Board }) {
   }
 
   function endDrag() {
+    cardMoveLive.end()
+    columnMoveLive.end()
     setActiveId(null)
     setDraft(null)
     lastOver.current = null
@@ -247,6 +267,12 @@ function BoardView({ board }: { board: Board }) {
   function onDragStart(e: DragStartEvent) {
     lastOver.current = null
     setActiveId(String(e.active.id))
+    const dragged = String(e.active.id)
+    if (e.active.data.current?.type === 'column') {
+      columnMoveLive.start({ columnId: dragged, title: columns.data?.find((c) => c.id === dragged)?.name })
+    } else {
+      cardMoveLive.start({ cardId: dragged, title: cards.data?.find((c) => c.id === dragged)?.title })
+    }
     if (e.active.data.current?.type === 'card' && cards.data && columns.data) {
       setDraft(toLists(cards.data, columns.data.map((c) => c.id)))
     }
@@ -347,7 +373,7 @@ function BoardView({ board }: { board: Board }) {
       : cardsInColumn(cards.data ?? [], columnId)
   const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
-    <BoardLiveProvider boardId={board.id}>
+    <>
       <div className="flex flex-wrap items-center gap-3">
         <h1 title={board.name} className="min-w-0 max-w-full truncate font-sign text-3xl font-bold uppercase tracking-wide">
           {board.name}
@@ -534,6 +560,9 @@ function BoardView({ board }: { board: Board }) {
                 </div>
               </form>
             ) : null)}
+          {columnSkeletons.map((label, i) => (
+            <LiveSkeleton key={`${label}-${i}`} label={label} verb="adding a column" column />
+          ))}
         </div>
         </div>
         <DragOverlay dropAnimation={reduceMotion ? null : undefined}>
@@ -559,6 +588,6 @@ function BoardView({ board }: { board: Board }) {
           onClose={() => setSearchParams({}, { replace: true })}
         />
       )}
-    </BoardLiveProvider>
+    </>
   )
 }
