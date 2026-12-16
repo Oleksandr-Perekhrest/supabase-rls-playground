@@ -22,6 +22,7 @@ import {
 import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { BoardLiveProvider } from '../live/BoardLiveProvider'
 import { useShowAction } from '../demo/prefs'
 import { useMediaQuery } from '../shell/useMediaQuery'
 import { makeAnnouncements, screenReaderInstructions } from './announcements'
@@ -57,7 +58,6 @@ import {
   toLists,
   type Lists,
 } from './moves'
-import { useBoardRealtime } from './useBoardRealtime'
 
 type CollisionArgs = Parameters<CollisionDetection>[0]
 
@@ -147,7 +147,6 @@ function BoardView({ board }: { board: Board }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
-  useBoardRealtime(board.id)
   const members = useMembers(board.team_id)
   const memberNames = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
   const openCardId = searchParams.get('card')
@@ -348,7 +347,7 @@ function BoardView({ board }: { board: Board }) {
       : cardsInColumn(cards.data ?? [], columnId)
   const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
-    <>
+    <BoardLiveProvider boardId={board.id}>
       <div className="flex flex-wrap items-center gap-3">
         <h1 title={board.name} className="min-w-0 max-w-full truncate font-sign text-3xl font-bold uppercase tracking-wide">
           {board.name}
@@ -560,6 +559,6 @@ function BoardView({ board }: { board: Board }) {
           onClose={() => setSearchParams({}, { replace: true })}
         />
       )}
-    </>
+    </BoardLiveProvider>
   )
 }

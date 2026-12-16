@@ -22,10 +22,12 @@ with Terraform), and everything stays on free tiers.
   [`supabase/migrations/`](supabase/migrations/) (helpers in
   [`20261214000200_private_helpers.sql`](supabase/migrations/20261214000200_private_helpers.sql)) and
   pgTAP tests for each role in [`supabase/tests/database/`](supabase/tests/database/).
-- **Realtime**: Postgres Changes on cards, columns, comments and the activity feed
+- **Realtime**: Postgres Changes on cards, columns, comments and the activity feed, plus live
+  activity signals and presence, all on one private channel per board
   ([`20261214001000_realtime.sql`](supabase/migrations/20261214001000_realtime.sql),
-  [`web/src/boards/useBoardRealtime.ts`](web/src/boards/useBoardRealtime.ts)). Realtime applies RLS, so
-  Eve never receives events from Acme's private boards.
+  [`20261216000200_live_board.sql`](supabase/migrations/20261216000200_live_board.sql),
+  [`web/src/live/BoardLiveProvider.tsx`](web/src/live/BoardLiveProvider.tsx)). Realtime applies RLS, so
+  Eve never receives events from Acme's private boards. See [Realtime Authorization](#realtime-authorization).
 - **Storage**: a private `card-attachments` bucket with team- and role-scoped policies
   ([`20261214000500_storage.sql`](supabase/migrations/20261214000500_storage.sql),
   [`web/src/cards/attachmentsApi.ts`](web/src/cards/attachmentsApi.ts)).
@@ -124,6 +126,24 @@ This table is generated from the `pg_policy` comments in the database
 | storage.objects | insert | Owners and members can upload attachments to a card that belongs to the team in the path; paths must be exactly {team_uuid}/{card_uuid}/file with canonical lowercase uuids. | `card_attachments_insert` |
 | storage.objects | select | Team members can read attachments under their team's folder. | `card_attachments_select` |
 <!-- rls-policies:end -->
+
+## Realtime Authorization
+
+Each board has one private Realtime channel, topic `board:<board uuid>`. Realtime checks who may
+join and send against RLS policies on `realtime.messages`
+([`20261216000200_live_board.sql`](supabase/migrations/20261216000200_live_board.sql)):
+
+- `board_live_receive` (select, anon and signed in): anyone who can read the board can join and
+  hear its Postgres Changes, live signals and presence. Outsiders, and anon on a private board, get
+  `CHANNEL_ERROR`. A public (non-private) channel with the same topic hears nothing.
+- `board_live_send` (insert, signed in only): anyone who can read the board can send broadcast and
+  presence on it. Anon on a public board can listen but not send.
+
+Live signals ("Bob is editing") are cosmetic. The sender declares its own name in the payload,
+nothing checks it, and on a public board any signed-in reader may send them. They never authorize
+anything: every real change still goes through the table policies above. The ghost avatars in the
+board header come from the `board_ghosts` RPC (the board's ghost members), not from real presence.
+Tests: [`web/tests/integration/live-channel.test.ts`](web/tests/integration/live-channel.test.ts).
 
 ## Rules that are not RLS
 
