@@ -7,7 +7,7 @@ on "Try forbidden actions", and watch RLS reject or silently filter your request
 keep the shared demo board moving in real time. The frontend runs on AWS (S3 + CloudFront, managed
 with Terraform), and everything stays on free tiers.
 
-**Live demo:** https://<distribution>.cloudfront.net
+**Live demo:** https://d3kbn70lzqedul.cloudfront.net
 
 [![Web](https://github.com/Oleksandr-Perekhrest/supabase-rls-playground/actions/workflows/web.yml/badge.svg)](https://github.com/Oleksandr-Perekhrest/supabase-rls-playground/actions/workflows/web.yml)
 [![DB tests](https://github.com/Oleksandr-Perekhrest/supabase-rls-playground/actions/workflows/db-tests.yml/badge.svg)](https://github.com/Oleksandr-Perekhrest/supabase-rls-playground/actions/workflows/db-tests.yml)
