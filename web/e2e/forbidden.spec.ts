@@ -42,6 +42,7 @@ test('a viewer edit is filtered by RLS, never shown as saved, and logged', async
 
   const panel = b.getByRole('status', { name: 'Last attempt' })
   await expect(panel).toContainText('Edit cards')
+  await expect(panel).toContainText('FILTERED · 0 ROWS')
   await expect(panel).toContainText('Filtered out by RLS')
   await expect(panel).toContainText('cards_update')
   // Not shown as saved: the dialog stays open with an error, and the tile keeps its old title.
@@ -99,6 +100,7 @@ test('a viewer insert is rejected by RLS', async ({ browser }) => {
   await col.getByLabel('Card title').fill('Nope')
   await col.getByRole('button', { name: 'Add', exact: true }).click()
   const panel = viewer.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('REJECTED · 42501')
   await expect(panel).toContainText('Rejected by RLS (error 42501)')
   await expect(panel).toContainText('cards_insert')
   await expect(col.getByText('Nope', { exact: true })).toHaveCount(0)
@@ -146,4 +148,28 @@ test('an allowed action shows Allowed by RLS', async ({ page }) => {
   await openProductLaunch(page)
   await addCard(page, 'To do', `Allowed ${s}`)
   await expect(page.getByRole('status', { name: 'Last attempt' })).toContainText('Allowed by RLS')
+})
+
+test('last attempt is visible without scrolling at 1440×900', async ({ page, browser }) => {
+  const s = randomUUID().slice(0, 8)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const ctxA = await browser.newContext()
+  const a = await ctxA.newPage()
+  await demoLogin(a, 'Alice (owner)')
+  await addCard(a, 'To do', `Alice's ${s}`)
+
+  await demoLogin(page, 'Bob (member)')
+  await page.getByLabel('Try forbidden actions').check()
+  await page.getByTestId('card').filter({ hasText: `Alice's ${s}` }).click()
+  await page.getByRole('button', { name: 'Delete card' }).click()
+  await page.getByRole('button', { name: 'Confirm delete' }).click()
+  const panel = page.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('FILTERED · 0 ROWS')
+  await page.getByRole('button', { name: 'Close' }).click()
+
+  const box = await panel.boundingBox()
+  expect(box).not.toBeNull()
+  expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.y + box!.height).toBeLessThanOrEqual(900)
+  await ctxA.close()
 })

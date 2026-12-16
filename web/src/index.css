@@ -120,3 +120,19 @@
     transition: none !important;
   }
 }
+
+@keyframes flip-in {
+  from {
+    opacity: 0;
+    transform: rotateX(-90deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotateX(0);
+  }
+}
+
+.flip-in {
+  animation: flip-in 300ms ease-out both;
+  transform-origin: 50% 100%;
+}
