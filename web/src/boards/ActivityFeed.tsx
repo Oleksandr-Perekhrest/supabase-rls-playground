@@ -2,14 +2,26 @@ import { RAIL_HEADING } from '../ui/railHeading'
 import { useEffect, useState } from 'react'
 import { describeActivity } from '../lib/activity'
 import { useMembers } from '../teams/api'
-import { useActivity, useColumns } from './api'
+import { liveEntries } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
+import { useActivity, useCards, useColumns } from './api'
 import { DepartureRow } from './DepartureRow'
-import { departureTime, entryStatus, FEED_PAGE, type LiveEntry } from './departures'
+import { departureTime, entryStatus, FEED_PAGE } from './departures'
 
-export function ActivityFeed({ boardId, teamId, live = [] }: { boardId: string; teamId: string; live?: LiveEntry[] }) {
+export function ActivityFeed({ boardId, teamId }: { boardId: string; teamId: string }) {
   const activity = useActivity(boardId)
   const members = useMembers(teamId)
   const columns = useColumns(boardId)
+  const cards = useCards(boardId)
+  const signals = useLiveSignals(boardId)
+  const me = useLiveMe()
+  const live = liveEntries(
+    signals,
+    me,
+    (t) =>
+      (t.cardId === undefined || (cards.data?.some((c) => c.id === t.cardId) ?? false)) &&
+      (t.columnId === undefined || (columns.data?.some((c) => c.id === t.columnId) ?? false)),
+  )
   const [shown, setShown] = useState(FEED_PAGE)
   const names = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
   const columnNames = new Map(columns.data?.map((c) => [c.id, c.name]))

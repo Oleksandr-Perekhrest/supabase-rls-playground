@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { demoLogin } from './demo'
 import { inviteAndJoin, signUp } from './helpers'
 
 // Owner (a) and member (b) on one board, each in their own browser context.
@@ -143,4 +144,28 @@ test('a window closed mid-typing clears the tag', async ({ page, browser }) => {
   await page.close({ runBeforeUnload: true })
   await expect(tag).toHaveCount(0, { timeout: 10_000 })
   await context.close()
+})
+
+test('both people appear on the board', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  const list = member.getByRole('list', { name: 'On this board' })
+  await expect(list.getByRole('listitem', { name: 'You', exact: true })).toBeVisible()
+  await expect(list.getByRole('listitem', { name: 'Live Owner', exact: true })).toBeVisible()
+  await context.close()
+})
+
+test('a live action shows as a LIVE departure', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  await page.getByRole('region', { name: 'To do' }).getByRole('button', { name: 'Add card' }).click()
+  const feed = member.getByRole('complementary', { name: 'Activity' })
+  await expect(feed).toContainText('Live Owner is adding a card')
+  await expect(feed).toContainText('LIVE')
+  await context.close()
+})
+
+test('the demo board shows the ghosts', async ({ page }) => {
+  await demoLogin(page, 'Bob (member)')
+  const list = page.getByRole('list', { name: 'On this board' })
+  await expect(list.getByRole('listitem', { name: 'Dan (ghost)' })).toBeVisible()
+  await expect(list.getByRole('listitem', { name: 'Olena (ghost)' })).toBeVisible()
 })

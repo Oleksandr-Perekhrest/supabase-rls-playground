@@ -8,7 +8,8 @@ import { supabase } from '../lib/supabase'
 import { browserStorage, clientId, TAB_ID } from './identity'
 import { boardTopic, LIVE_EVENT, parseLiveMessage, type LiveActor, type LiveMessage } from './protocol'
 import type { PresenceMeta } from './presence'
-import { liveStore } from './store'
+import { deniedAnnouncements } from './signals'
+import { liveStore, useLiveMe } from './store'
 
 type Send = (m: Omit<LiveMessage, 'v' | 'actor'>) => void
 type LiveContext = { send: Send; presence: Record<string, PresenceMeta[]> }
@@ -35,6 +36,9 @@ export function BoardLiveProvider({
   const [channel, setChannel] = useState<RealtimeChannel | null>(null)
   const [presence, setPresence] = useState<Record<string, PresenceMeta[]>>({})
   const channelRef = useRef<RealtimeChannel | null>(null)
+  const me = useLiveMe()
+  const meRef = useRef(me)
+  const [announcement, setAnnouncement] = useState('')
   const actorRef = useRef<LiveActor | null>(null)
 
   const actor = useMemo<LiveActor | null>(
@@ -47,7 +51,28 @@ export function BoardLiveProvider({
 
   useEffect(() => {
     actorRef.current = actor
-  }, [actor])
+    meRef.current = me
+  }, [actor, me])
+
+  // The single screen-reader announcer: only a DENIED flash is announced, once per signal.
+  useEffect(() => {
+    const store = liveStore(boardId)
+    let prev = store.get()
+    let clearTimer: ReturnType<typeof setTimeout> | undefined
+    const unsubscribe = store.subscribe(() => {
+      const next = store.get()
+      const said = deniedAnnouncements(prev, next, meRef.current)
+      prev = next
+      if (said.length === 0) return
+      setAnnouncement(said.join('. '))
+      clearTimeout(clearTimer)
+      clearTimer = setTimeout(() => setAnnouncement(''), 4000)
+    })
+    return () => {
+      unsubscribe()
+      clearTimeout(clearTimer)
+    }
+  }, [boardId])
 
   // Deletes are deliberately not subscribed: Realtime cannot filter or RLS-check DELETE events,
   // so subscribing would leak row ids across tenants. They arrive as activity_log inserts whose
@@ -160,7 +185,14 @@ export function BoardLiveProvider({
   }, [])
 
   const value = useMemo(() => ({ send, presence }), [send, presence])
-  return <Context.Provider value={value}>{children}</Context.Provider>
+  return (
+    <Context.Provider value={value}>
+      {children}
+      <div role="status" className="sr-only">
+        {announcement}
+      </div>
+    </Context.Provider>
+  )
 }
 
 // No-op when signed out, before the profile loads, while not SUBSCRIBED, or receive-only.
