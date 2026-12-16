@@ -13,6 +13,8 @@ type ModalProps = {
 const BASE =
   'bg-surface text-ink border border-line rounded-none p-0 backdrop:bg-black/60 ' +
   'transition-[opacity,translate] duration-150 starting:open:opacity-0'
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 const VARIANTS = {
   center: 'm-auto w-full max-w-lg starting:open:translate-y-2',
   sheet: 'm-0 ml-auto h-dvh max-h-none w-full max-w-[380px] starting:open:translate-x-4',
@@ -48,6 +50,26 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       if (e.target !== e.currentTarget) return
       onCloseRef.current()
     }
+    // A native modal dialog lets Tab walk out to the browser chrome; wrap it inside instead.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.defaultPrevented) return
+      const active = document.activeElement as HTMLElement | null
+      if (active?.closest('dialog') !== el) return
+      const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (n) => n.closest('dialog') === el && n.getClientRects().length > 0,
+      )
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (!first || !last) return
+      if (e.shiftKey && active === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    el.addEventListener('keydown', onKeyDown)
     el.addEventListener('cancel', onCancel)
     el.addEventListener('close', onNativeClose)
     el.addEventListener('click', onClick)
@@ -58,6 +80,7 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       ?.focus()
 
     return () => {
+      el.removeEventListener('keydown', onKeyDown)
       el.removeEventListener('cancel', onCancel)
       el.removeEventListener('close', onNativeClose)
       el.removeEventListener('click', onClick)

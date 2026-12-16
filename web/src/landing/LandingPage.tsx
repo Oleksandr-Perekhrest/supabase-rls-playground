@@ -54,25 +54,22 @@ export function LandingPage() {
             {DEMO_USERS.map((u) => {
               const g = GATES[u.key]
               return (
-                <li key={u.key} className="flex">
+                <li key={u.key} className="relative flex flex-col items-start gap-3 border border-line bg-surface p-4 text-ink hover:border-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]">
+                  <span aria-hidden="true" className="flex size-10 items-center justify-center bg-accent font-sign text-2xl font-bold text-on-accent">
+                    {g.gate}
+                  </span>
                   <button
                     type="button"
                     disabled={pending}
                     onClick={() => void login(u.key)}
-                    aria-labelledby={`gate-name-${u.key}`}
                     aria-describedby={`gate-${u.key}`}
-                    className="flex w-full min-w-0 flex-col items-start gap-3 rounded-none border border-line bg-surface p-4 text-left text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full min-w-0 rounded-none border-0 bg-transparent p-0 text-left font-sign text-xl font-bold uppercase tracking-wide text-ink after:absolute after:inset-0 after:content-[''] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <span aria-hidden="true" className="flex size-10 items-center justify-center bg-accent font-sign text-2xl font-bold text-on-accent">
-                      {g.gate}
-                    </span>
-                    <span id={`gate-name-${u.key}`} className="font-sign text-xl font-bold uppercase tracking-wide">
-                      Log in as {u.name} ({u.label})
-                    </span>
-                    <span id={`gate-${u.key}`} className="text-sm text-muted">
-                      Gate {g.gate}. {g.summary}
-                    </span>
+                    Log in as {u.name} ({u.label})
                   </button>
+                  <span id={`gate-${u.key}`} className="text-sm text-muted">
+                    Gate {g.gate}. {g.summary}
+                  </span>
                 </li>
               )
             })}
