@@ -40,11 +40,16 @@ aws s3api put-bucket-encryption --bucket "$BUCKET" \
 cd infra
 cp backend.hcl.example backend.hcl   # put your account id into the bucket name
 terraform init -backend-config=backend.hcl
-terraform apply -var budget_email=you@example.com -var github_repo=<owner>/<repo>
+terraform apply -var budget_email=you@example.com -var github_repo=<owner>/<repo> \
+  -var github_owner_id=<owner-id> -var github_repo_id=<repo-id>
 ```
 
-`github_repo` defaults to this repository; set it to yours or the deploy role will not trust your
-workflow. If the account already has a GitHub OIDC provider
+`github_repo`, `github_owner_id` and `github_repo_id` default to this repository; set them to yours
+or the deploy role will not trust your workflow. Get the ids with
+`gh api repos/<owner>/<repo> --jq '.owner.id, .id'`. The trust expects GitHub's immutable subject
+claim, `repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/heads/main`; confirm your repo issues it
+with `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` (`"use_immutable_subject": true`).
+A mismatch shows up in the Deploy run as `Not authorized to perform sts:AssumeRoleWithWebIdentity`. If the account already has a GitHub OIDC provider
 (`token.actions.githubusercontent.com`), apply fails with `EntityAlreadyExists`: run
 `terraform import aws_iam_openid_connect_provider.github <provider-arn>` and apply again.
 

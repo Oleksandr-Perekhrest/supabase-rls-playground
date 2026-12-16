@@ -241,8 +241,9 @@ Everything below stays on free tiers.
 1. **AWS account** (Free plan). Upgrade to the Paid plan before the 6-month Free plan closes, or the
    account is closed; steady-state cost is cents per month.
 2. **Terraform**: bootstrap the state bucket and run `terraform apply` once locally, following
-   [`infra/README.md`](infra/README.md). Set `github_repo` to your own `<owner>/<repo>`: it
-   defaults to this repository, and the deploy role trusts only that repo's `main`.
+   [`infra/README.md`](infra/README.md). Set `github_repo` to your own `<owner>/<repo>`, and
+   `github_owner_id` / `github_repo_id` to its numeric ids: they default to this repository, and the
+   deploy role trusts only that repo's `main`, matched by GitHub's immutable OIDC subject claim.
 3. **Supabase project** (free). The migrations enable `pg_cron` and `pg_net` themselves. In the
    dashboard:
    - Auth → URL configuration: **Site URL** = `https://<dist>.cloudfront.net` (the `site_url`
