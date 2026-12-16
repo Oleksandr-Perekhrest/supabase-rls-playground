@@ -87,7 +87,7 @@ function PublicBoardView({ board }: { board: Board }) {
             key={column.id}
             role="region"
             aria-label={column.name}
-            className="flex w-[300px] shrink-0 flex-col gap-2 border border-line bg-column p-2"
+            className="flex w-[300px] shrink-0 flex-col bg-column"
           >
             <div className="flex items-center justify-between gap-2 bg-column-head px-2 py-1 text-column-head-ink">
               <div className="flex min-w-0 items-center gap-2 font-sign text-base font-bold uppercase tracking-wider">
@@ -99,7 +99,7 @@ function PublicBoardView({ board }: { board: Board }) {
                 </span>
               </div>
             </div>
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-2 p-2">
               {cardsInColumn(cards.data ?? [], column.id).map((card) => (
                 <li key={card.id}>
                   <button

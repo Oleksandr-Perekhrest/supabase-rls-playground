@@ -94,8 +94,8 @@ export type ContrastPair =
   | { theme: ThemeName; fg: TokenName; bg: TokenName; min: 4.5 | 3 }
   | { theme: 'signbar'; fg: SignbarKey; bg: SignbarKey; min: 4.5 | 3 }
 
-// Accent-coloured text (accentText, filtered) never sits on a column: the light accent on the light column tint is 4.18:1.
-// The RLS status block and strip use the surface for it.
+// Accent-coloured text (accentText, filtered) is kept off columns: the light accent on the light column tint is 4.18:1.
+// The RLS status block and the phone strip sit on the surface instead (a11y.spec audits the strip).
 const TEXT: [TokenName, TokenName][] = [
   ['ink', 'ground'],
   ['ink', 'surface'],

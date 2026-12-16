@@ -7,7 +7,15 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 async function settle(page: Page): Promise<void> {
   // Dialogs and menus fade in; axe must not sample colours mid-transition.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
+  await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          // Infinite animations (skeleton pulse) never finish.
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+    )
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -101,6 +109,28 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('link', { name: 'View a public demo board' }).click()
       await expect(page.getByText('Public board — read-only view.')).toBeVisible()
       await expect(page.getByTestId('card').first()).toBeVisible()
+      expect(await audit(page)).toEqual([])
+    })
+
+    test('axe: phone strip after a FILTERED attempt', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await demoLogin(page, 'Bob (member)')
+      await expect(page.getByTestId('card').first()).toBeVisible()
+      const strip = page.getByRole('button', { name: 'Open RLS panel' })
+      await expect(strip).toContainText('NO ATTEMPT YET')
+      expect(await audit(page)).toEqual([])
+      await page.getByRole('button', { name: 'RLS & activity' }).click()
+      const drawer = page.getByRole('dialog', { name: 'Side panel' })
+      await drawer.getByLabel('Try forbidden actions').check()
+      await page.keyboard.press('Escape')
+      await page.getByTestId('card').first().click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete card' }).click()
+      await page.getByRole('dialog', { name: 'Delete card' }).getByRole('button', { name: 'Confirm delete' }).click()
+      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(strip).toContainText('FILTERED')
       expect(await audit(page)).toEqual([])
     })
 
