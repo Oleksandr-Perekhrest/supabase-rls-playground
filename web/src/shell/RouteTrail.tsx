@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router'
 import { useBoard } from '../boards/api'
 import { useTeam } from '../teams/api'
 import { useCurrentRoute } from './useCurrentRoute'
+import { ArrowLeftIcon, ArrowRightIcon } from '../ui/icons'
 import { useMediaQuery } from './useMediaQuery'
 
 const SEGMENT = 'min-w-0 max-w-[16rem] truncate'
@@ -24,8 +25,8 @@ export function RouteTrail() {
     if (!current) return null
     return (
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 font-sign text-lg font-semibold uppercase tracking-wide">
-        <Link to={back.to} aria-label={`Back to ${back.name}`} className="shrink-0 px-1 text-signbar-accent hover:text-signbar-ink">
-          <span aria-hidden="true">←</span>
+        <Link to={back.to} aria-label={`Back to ${back.name}`} className="inline-flex min-h-6 shrink-0 items-center px-1 text-signbar-accent-ink hover:text-signbar-ink">
+          <ArrowLeftIcon size={26} />
         </Link>
         <span aria-current="page" title={current} className={`${SEGMENT} text-signbar-ink`}>
           {current}
@@ -46,7 +47,7 @@ export function RouteTrail() {
       )}
       {onSettings && (
         <>
-          <span aria-hidden="true" className="text-signbar-accent">→</span>
+          <ArrowRightIcon size={26} className="shrink-0 text-signbar-accent-ink" />
           <span aria-current="page" className={`${SEGMENT} text-signbar-ink`}>
             Settings
           </span>
@@ -54,7 +55,7 @@ export function RouteTrail() {
       )}
       {boardId && board.data && (
         <>
-          <span aria-hidden="true" className="text-signbar-accent">→</span>
+          <ArrowRightIcon size={26} className="shrink-0 text-signbar-accent-ink" />
           <span aria-current="page" title={board.data.name} className={`${SEGMENT} text-signbar-ink`}>
             {board.data.name}
           </span>

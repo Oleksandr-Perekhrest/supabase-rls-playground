@@ -6,20 +6,21 @@ import { DemoSwitcher } from './DemoSwitcher'
 import { IdentityChip } from './IdentityChip'
 import { RouteTrail } from './RouteTrail'
 import { ThemeToggle } from './ThemeToggle'
+import { useMediaQuery } from './useMediaQuery'
 
 export function SignBar({ onOpenSidePanel, panel }: { onOpenSidePanel?: () => void; panel: boolean }) {
   const { user } = useAuth()
+  const roomy = useMediaQuery('(min-width: 640px)')
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 bg-signbar px-3 text-signbar-ink sm:gap-4 sm:px-4">
+    <header className="shrink-0 bg-signbar text-signbar-ink">
+    <div className="flex h-16 items-center gap-2 px-3 sm:gap-4 sm:px-4">
       <Link to={isDemoUser(user) ? '/demo' : '/teams'} className="flex shrink-0 items-center gap-2 font-sign text-xl font-bold uppercase tracking-wide">
         <span aria-hidden="true" className="flex size-8 items-center justify-center bg-signbar-accent text-signbar-on-accent">
           K
         </span>
         <span className="sr-only lg:not-sr-only">Team Kanban</span>
       </Link>
-      <div className="flex min-w-0 flex-1 items-center">
-        <RouteTrail />
-      </div>
+      <div className="flex min-w-0 flex-1 items-center">{roomy && <RouteTrail />}</div>
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <IdentityChip />
         {onOpenSidePanel && (
@@ -37,6 +38,12 @@ export function SignBar({ onOpenSidePanel, panel }: { onOpenSidePanel?: () => vo
         <ThemeToggle />
         <AccountMenu />
       </div>
+    </div>
+      {!roomy && (
+        <div className="px-4 pb-2 empty:hidden">
+          <RouteTrail />
+        </div>
+      )}
     </header>
   )
 }

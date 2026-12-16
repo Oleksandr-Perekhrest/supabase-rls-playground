@@ -1,5 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { ReactNode, RefObject } from 'react'
+import { DotsIcon } from './icons'
 
 type MenuProps = {
   label?: string
@@ -30,7 +31,7 @@ export function Menu({ label, trigger, children, align = 'end', portal = true, r
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger ref={triggerRef} aria-label={label} className="inline-flex items-center rounded-none px-2 py-1 font-body">
-        {trigger ?? '…'}
+        {trigger ?? <DotsIcon />}
       </DropdownMenu.Trigger>
       {portal ? <DropdownMenu.Portal>{content}</DropdownMenu.Portal> : content}
     </DropdownMenu.Root>
