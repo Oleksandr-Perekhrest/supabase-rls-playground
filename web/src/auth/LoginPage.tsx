@@ -4,7 +4,8 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { isDemoTab, leaveDemoTab } from '../demo/storage'
 import { safeNext } from '../lib/safe-next'
 import { supabase } from '../lib/supabase'
-import { AuthLayout, inputClass, primaryButtonClass } from './AuthLayout'
+import { labelClass } from '../ui/styles'
+import { AuthLayout, inputClass, primaryButtonClass, secondaryButtonClass } from './AuthLayout'
 import { useAuth } from './useAuth'
 import { useGithubEnabled } from './useGithubEnabled'
 
@@ -47,11 +48,11 @@ export function LoginPage() {
   return (
     <AuthLayout title="Log in">
       <form onSubmit={onSubmit} className="space-y-3">
-        <label className="block text-sm">
+        <label className={labelClass}>
           Email
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
         </label>
-        <label className="block text-sm">
+        <label className={labelClass}>
           Password
           <input
             type="password"
@@ -71,14 +72,14 @@ export function LoginPage() {
           type="button"
           disabled={!githubEnabled}
           onClick={onGithub}
-          className="w-full rounded border border-gray-300 px-3 py-2 disabled:opacity-50"
+          className={secondaryButtonClass}
         >
           Continue with GitHub
         </button>
-        {!githubEnabled && <p className="text-xs text-gray-500">GitHub login is not configured here</p>}
+        {!githubEnabled && <p className="font-body text-sm text-muted">GitHub login is not configured here</p>}
       </div>
-      <p className="text-sm">
-        No account? <Link to={`/signup?next=${encodeURIComponent(next)}`} className="text-blue-600 underline">Sign up</Link>
+      <p className="font-body text-sm">
+        No account? <Link to={`/signup?next=${encodeURIComponent(next)}`} className="text-accent-ink underline underline-offset-2 hover:brightness-110">Sign up</Link>
       </p>
     </AuthLayout>
   )

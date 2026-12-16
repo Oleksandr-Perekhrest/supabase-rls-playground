@@ -4,6 +4,8 @@ import { useAuth } from '../auth/useAuth'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { buttonClass, fieldClass, labelClass } from '../ui/styles'
 import { inviteLink, useInvites, useMembers, useMyRole, useTeam, useTeamMutations } from './api'
 
 const ROLES: Role[] = ['owner', 'member', 'viewer']
@@ -43,33 +45,33 @@ export function TeamSettingsPage() {
   }
 
   if (team.data === null) {
-    return <main className="mx-auto max-w-3xl p-6">Team not found, or you are not a member.</main>
+    return <main className="mx-auto max-w-3xl p-6 font-body">Team not found, or you are not a member.</main>
   }
 
   return (
     <main className="mx-auto max-w-3xl space-y-8 p-6">
       <div>
-        <Link className="text-sm text-blue-700 hover:underline" to={`/teams/${teamId}`}>
-          Back to team
+        <Link className="font-body text-sm font-semibold text-accent-ink underline underline-offset-2" to={`/teams/${teamId}`}>
+          {`Back to ${team.data?.name ?? 'team'}`}
         </Link>
-        <h1 className="text-2xl font-semibold">Team settings: {team.data?.name}</h1>
+        <h1 className="mt-1 font-sign text-3xl font-bold uppercase tracking-wide">Team settings: {team.data?.name}</h1>
       </div>
       <ErrorBanner error={error} />
 
-      <section className="space-y-2">
-        <h2 className="text-lg font-semibold">Members</h2>
-        <ul className="divide-y divide-gray-200 rounded border border-gray-200">
+      <section className="space-y-3 border border-line bg-surface p-4">
+        <h2 className="font-sign text-xl font-semibold uppercase tracking-wider">Members</h2>
+        <ul className="divide-y divide-line">
           {members.data?.map((mem) => {
             const display = mem.profile?.display_name ?? mem.user_id
             return (
               <li key={mem.user_id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <span>{display}</span>
+                <span className="min-w-0 truncate font-body">{display}</span>
                 <span className="flex items-center gap-2">
                   {isOwner ? (
                     <>
                       <select
                         aria-label={`Role for ${display}`}
-                        className="rounded border border-gray-300 px-1 py-0.5 text-sm"
+                        className={`${fieldClass} !w-auto !px-2 !py-1 !text-sm`}
                         value={mem.role}
                         onChange={(e) => m.setMemberRole.mutate({ userId: mem.user_id, role: e.target.value as Role })}
                       >
@@ -81,14 +83,14 @@ export function TeamSettingsPage() {
                       </select>
                       <button
                         type="button"
-                        className="text-sm text-red-700 hover:underline"
+                        className={buttonClass('ghost', 'sm')}
                         onClick={() => m.removeMember.mutate(mem.user_id)}
                       >
                         {`Remove ${display}`}
                       </button>
                     </>
                   ) : (
-                    <span className="text-sm text-gray-600">{mem.role}</span>
+                    <span className="font-sign text-sm font-semibold uppercase tracking-wider text-muted">{mem.role}</span>
                   )}
                 </span>
               </li>
@@ -98,13 +100,13 @@ export function TeamSettingsPage() {
       </section>
 
       {showAction(role, 'invites.manage') && (
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold">Invites</h2>
+        <section className="space-y-3 border border-line bg-surface p-4">
+          <h2 className="font-sign text-xl font-semibold uppercase tracking-wider">Invites</h2>
           <div className="flex items-center gap-2">
-            <label className="text-sm">
+            <label className={labelClass}>
               Invite role{' '}
               <select
-                className="rounded border border-gray-300 px-1 py-0.5"
+                className={`${fieldClass} !w-auto !px-2 !py-1 !text-sm`}
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as 'member' | 'viewer')}
               >
@@ -114,7 +116,7 @@ export function TeamSettingsPage() {
             </label>
             <button
               type="button"
-              className="rounded bg-gray-900 px-3 py-1.5 text-sm text-white"
+              className={buttonClass('primary')}
               onClick={() => m.createInvite.mutate(inviteRole)}
             >
               Create invite
@@ -123,23 +125,23 @@ export function TeamSettingsPage() {
           <ul className="space-y-2">
             {invites.data?.map((inv) => (
               <li key={inv.id} className="flex items-center gap-2">
-                <span className="text-xs text-gray-500">{inv.role}</span>
+                <span className="font-sign text-sm font-semibold uppercase tracking-wider text-muted">{inv.role}</span>
                 <input
                   aria-label="Invite link"
                   readOnly
-                  className="w-full rounded border border-gray-300 px-2 py-1 text-sm"
+                  className={`${fieldClass} !py-1 !text-sm`}
                   value={inviteLink(inv.token)}
                 />
                 <button
                   type="button"
-                  className="rounded border px-2 py-1 text-sm"
+                  className={buttonClass('secondary', 'sm')}
                   onClick={() => void navigator.clipboard.writeText(inviteLink(inv.token))}
                 >
                   Copy
                 </button>
                 <button
                   type="button"
-                  className="rounded border px-2 py-1 text-sm text-red-700"
+                  className={buttonClass('secondary', 'sm')}
                   onClick={() => m.revokeInvite.mutate(inv.id)}
                 >
                   Revoke
@@ -150,32 +152,32 @@ export function TeamSettingsPage() {
         </section>
       )}
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Danger zone</h2>
+      <section className="space-y-3 border border-line border-l-4 border-l-rejected bg-surface p-4">
+        <h2 className="font-sign text-xl font-semibold uppercase tracking-wider">Danger zone</h2>
         {showAction(role, 'team.rename') && (
           <form onSubmit={rename} className="flex items-end gap-2">
-            <label className="text-sm">
+            <label className={labelClass}>
               Team name
               <input
-                className="mt-1 block rounded border border-gray-300 px-2 py-1"
+                className={`${fieldClass} mt-1 block`}
                 value={name ?? team.data?.name ?? ''}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
             </label>
-            <button type="submit" className="rounded border px-3 py-1.5 text-sm">
+            <button type="submit" className={buttonClass('secondary')}>
               Rename team
             </button>
           </form>
         )}
         <div className="flex gap-2">
-          <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={leave}>
+          <button type="button" className={buttonClass('secondary')} onClick={leave}>
             Leave team
           </button>
           {showAction(role, 'team.delete') && (
             <button
               type="button"
-              className="rounded border border-red-300 px-3 py-1.5 text-sm text-red-700"
+              className={buttonClass('danger')}
               onClick={() => setConfirmDelete(true)}
             >
               Delete team
@@ -183,19 +185,15 @@ export function TeamSettingsPage() {
           )}
         </div>
         {confirmDelete && (
-          <div role="dialog" aria-label="Confirm delete team" className="space-y-2 rounded border border-red-300 bg-white p-4 shadow">
-            <p className="text-sm">
-              Delete {team.data?.name}? This removes its boards, cards and members and cannot be undone.
-            </p>
-            <div className="flex gap-2">
-              <button type="button" className="rounded bg-red-700 px-3 py-1.5 text-sm text-white" onClick={deleteTeam}>
-                Delete team
-              </button>
-              <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={() => setConfirmDelete(false)}>
-                Cancel
-              </button>
-            </div>
-          </div>
+          <ConfirmDialog
+            label="Confirm delete team"
+            confirmLabel="Delete team"
+            message={`Delete ${team.data?.name}? This removes its boards, cards and members and cannot be undone.`}
+            pending={m.deleteTeam.isPending}
+            error={m.deleteTeam.error}
+            onConfirm={deleteTeam}
+            onCancel={() => setConfirmDelete(false)}
+          />
         )}
       </section>
     </main>

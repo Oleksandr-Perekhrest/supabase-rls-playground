@@ -6,6 +6,7 @@ import { cardsInColumn } from '../boards/moves'
 import { useComments } from '../cards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { Modal } from '../ui/Modal'
+import { CardFace } from '../boards/CardFace'
 import { buttonClass, signLabelClass } from '../ui/styles'
 import { usePublicProfiles, type PublicProfile } from './api'
 
@@ -48,19 +49,19 @@ export function PublicBoardPage() {
   const isPublic = board.data?.is_public === true
   const notPublic = !validId || (board.data !== undefined && !isPublic)
   return (
-    <main className="space-y-4 p-6">
+    <main className="min-h-screen space-y-4 bg-ground p-6 text-ink">
       {isPublic && (
-        <p className="rounded bg-blue-50 px-3 py-2 text-sm text-blue-900">
-          Public board — read-only view. Anyone with this link can see it.
+        <p className="border border-l-4 border-line border-l-live bg-surface px-3 py-2 font-body text-sm">
+          Public board — read-only view. Anyone with this link can see it. RLS for the anon role lets you read only.
         </p>
       )}
       <ErrorBanner error={board.error} />
-      {notPublic && <p>This board is not public, or it does not exist.</p>}
+      {notPublic && <p className="font-body">This board is not public, or it does not exist.</p>}
       {isPublic && board.data && <PublicBoardView board={board.data} />}
       {!user && (
-        <footer className="text-sm">
-          <Link className="text-blue-700 hover:underline" to="/">
-            Try the demo
+        <footer className="font-body text-sm">
+          <Link className="text-accent-ink underline underline-offset-2" to="/">
+            Back to the landing page
           </Link>
         </footer>
       )}
@@ -78,7 +79,7 @@ function PublicBoardView({ board }: { board: Board }) {
   const openCard = cards.data?.find((c) => c.id === openCardId)
   return (
     <>
-      <h1 className="text-2xl font-semibold">{board.name}</h1>
+      <h1 title={board.name} className="truncate font-sign text-3xl font-bold uppercase tracking-wide">{board.name}</h1>
       <ErrorBanner error={columns.error ?? cards.error ?? names.error} />
       <div className="flex items-start gap-4 overflow-x-auto pb-4">
         {columns.data?.map((column) => (
@@ -86,24 +87,38 @@ function PublicBoardView({ board }: { board: Board }) {
             key={column.id}
             role="region"
             aria-label={column.name}
-            className="w-72 shrink-0 space-y-2 rounded border border-gray-200 bg-gray-50 p-3"
+            className="flex w-[300px] shrink-0 flex-col gap-2 border border-line bg-column p-2"
           >
-            <h2 className="text-sm font-semibold">{column.name}</h2>
-            <ul className="space-y-2">
+            <div className="flex items-center justify-between gap-2 bg-column-head px-2 py-1 text-column-head-ink">
+              <div className="flex min-w-0 items-center gap-2 font-sign text-base font-bold uppercase tracking-wider">
+                <h2 title={column.name} className="min-w-0 truncate">
+                  {column.name}
+                </h2>
+                <span className="bg-accent px-1.5 text-sm font-semibold text-on-accent">
+                  {cardsInColumn(cards.data ?? [], column.id).length}
+                </span>
+              </div>
+            </div>
+            <ul className="flex flex-col gap-2">
               {cardsInColumn(cards.data ?? [], column.id).map((card) => (
                 <li key={card.id}>
                   <button
                     type="button"
                     data-testid="card"
                     onClick={() => setSearchParams({ card: card.id })}
-                    className="block w-full rounded border border-gray-200 bg-white px-3 py-2 text-left text-sm shadow-sm"
+                    className="block w-full min-w-0 rounded-none text-left"
                   >
-                    {card.title}
-                    {card.assignee_id && (
-                      <span className="mt-1 block font-sign text-xs font-semibold uppercase tracking-wider text-muted">
-                        <PersonName profile={names.data?.get(card.assignee_id)} />
-                      </span>
-                    )}
+                    <CardFace
+                      title={card.title}
+                      assigneeName={card.assignee_id ? 'assigned' : null}
+                      avatar={
+                        card.assignee_id ? (
+                          <span className="text-xs text-muted">
+                            <PersonName profile={names.data?.get(card.assignee_id)} />
+                          </span>
+                        ) : undefined
+                      }
+                    />
                   </button>
                 </li>
               ))}

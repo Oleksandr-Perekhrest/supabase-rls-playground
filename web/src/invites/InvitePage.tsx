@@ -3,6 +3,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { supabase } from '../lib/supabase'
+import { buttonClass } from '../ui/styles'
 
 const MESSAGES: Record<string, string> = {
   invite_not_found: 'This invite link is not valid.',
@@ -53,21 +54,21 @@ export function InvitePage() {
 
   return (
     <main className="mx-auto max-w-md space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">Team invite</h1>
-      <p className="text-sm text-gray-600">You have been invited to join a team.</p>
+      <h1 className="font-sign text-3xl font-bold uppercase tracking-wide">Team invite</h1>
+      <p className="font-body text-sm text-muted">You have been invited to join a team.</p>
       <button
         type="button"
         disabled={busy}
         onClick={() => void join()}
-        className="rounded bg-gray-900 px-3 py-2 text-white disabled:opacity-50"
+        className={buttonClass('primary')}
       >
         Join team
       </button>
       {message && (
-        <div role="alert" className="space-y-1 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <div role="alert" className="space-y-1 rounded-none border border-l-4 border-rejected bg-surface px-3 py-2 font-body text-sm text-rejected">
           <p>{message}</p>
           {code === 'already_member' && (
-            <Link to="/teams" className="text-blue-700 underline">
+            <Link to="/teams" className="text-accent-ink underline underline-offset-2">
               Open team
             </Link>
           )}

@@ -4,6 +4,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { isDemoTab, leaveDemoTab } from '../demo/storage'
 import { safeNext } from '../lib/safe-next'
 import { supabase } from '../lib/supabase'
+import { labelClass } from '../ui/styles'
 import { AuthLayout, inputClass, primaryButtonClass } from './AuthLayout'
 import { useAuth } from './useAuth'
 
@@ -44,18 +45,18 @@ export function SignupPage() {
   return (
     <AuthLayout title="Sign up">
       {needsConfirmation ? (
-        <p>Check your email to confirm your account.</p>
+        <p className="font-body">Check your email to confirm your account.</p>
       ) : (
         <form onSubmit={onSubmit} className="space-y-3">
-          <label className="block text-sm">
+          <label className={labelClass}>
             Display name
             <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} />
           </label>
-          <label className="block text-sm">
+          <label className={labelClass}>
             Email
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
           </label>
-          <label className="block text-sm">
+          <label className={labelClass}>
             Password
             <input
               type="password"
@@ -72,8 +73,8 @@ export function SignupPage() {
           </button>
         </form>
       )}
-      <p className="text-sm">
-        Already have an account? <Link to={`/login?next=${encodeURIComponent(next)}`} className="text-blue-600 underline">Log in</Link>
+      <p className="font-body text-sm">
+        Already have an account? <Link to={`/login?next=${encodeURIComponent(next)}`} className="text-accent-ink underline underline-offset-2 hover:brightness-110">Log in</Link>
       </p>
     </AuthLayout>
   )
