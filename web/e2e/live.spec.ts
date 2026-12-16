@@ -102,11 +102,27 @@ test('a card moved elsewhere slides in the other window but not in the mover', a
   const { member, context } = await twoWindows(page, browser)
   await addCard(page, 'Slide card')
   await expect(member.getByRole('button', { name: 'Slide card', exact: true })).toBeVisible()
-  const slid = member.waitForFunction(sliding, null, { polling: 'raf' })
+  const sourceX = (await member.getByRole('region', { name: 'To do' }).boundingBox())!.x
+  const targetX = (await member.getByRole('region', { name: 'Done' }).boundingBox())!.x
+  // The slide runs on a floating copy: sample where it first shows. A copy clipped by the
+  // target column would start at the target column's edge instead of the source column.
+  const slid = member.waitForFunction(
+    () => {
+      const copy = document.querySelector('body > li[inert]')
+      if (!copy) return null
+      return { left: copy.getBoundingClientRect().left, testIds: copy.querySelectorAll('[data-testid]').length + (copy.hasAttribute('data-testid') ? 1 : 0), hidden: copy.getAttribute('aria-hidden') }
+    },
+    null,
+    { polling: 'raf' },
+  )
   const dialog = await openCard(page, 'Slide card')
   await dialog.getByLabel('Column').selectOption({ label: 'Done' })
   await expect(member.getByRole('region', { name: 'Done' }).getByRole('button', { name: 'Slide card', exact: true })).toBeVisible()
-  await slid
+  const first = (await (await slid).jsonValue()) as { left: number; testIds: number; hidden: string }
+  expect(first.hidden).toBe('true')
+  expect(first.testIds).toBe(0)
+  expect(Math.abs(first.left - sourceX)).toBeLessThan(Math.abs(first.left - targetX))
+  await expect(member.locator('body > li[inert]')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('region', { name: 'Done' }).getByRole('button', { name: 'Slide card', exact: true })).toBeVisible()
   expect(await page.evaluate(sliding)).toBe(false)

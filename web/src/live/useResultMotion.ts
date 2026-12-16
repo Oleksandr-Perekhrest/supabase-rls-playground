@@ -106,14 +106,43 @@ const FLIP_MS = 250
 // The move is flagged one commit after the cache change that caused it.
 const FLIP_WINDOW_MS = 1000
 
+/** A fixed-position, inert copy of `el` at `from`, so the slide is not clipped by scroll containers. */
+function floatingCopy(el: HTMLElement, box: DOMRect, from: { x: number; y: number }): HTMLElement {
+  const copy = el.cloneNode(true) as HTMLElement
+  // Keep the copy out of tests and the accessibility tree.
+  for (const n of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
+    n.removeAttribute('data-testid')
+    n.removeAttribute('id')
+    n.removeAttribute('tabindex')
+    n.removeAttribute('aria-describedby')
+  }
+  copy.setAttribute('aria-hidden', 'true')
+  copy.setAttribute('inert', '')
+  Object.assign(copy.style, {
+    position: 'fixed',
+    left: `${from.x}px`,
+    top: `${from.y}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    margin: '0',
+    pointerEvents: 'none',
+    zIndex: '50',
+  })
+  return copy
+}
+
 /**
  * FLIP: every commit records the element's spot. When `moved` turns on (someone else moved
- * it), the element starts at its previous spot and slides to the current one. Nothing runs
- * under reduced motion, and never for own moves because `moved` is not set for them.
+ * it), it slides from its previous spot to the current one. Nothing runs under reduced
+ * motion, and never for own moves because `moved` is not set for them.
+ * `floating`: slide a fixed-position copy and hide the real element meanwhile, for elements
+ * inside a scroll container (a cross-column card would be clipped by the target column).
  */
-export function useFlip(ref: RefObject<HTMLElement | null>, id: string, moved: boolean): void {
+export function useFlip(ref: RefObject<HTMLElement | null>, id: string, moved: boolean, floating = false): void {
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)')
   const ran = useRef(false)
+  const stop = useRef<(() => void) | null>(null)
+  useEffect(() => () => stop.current?.(), [])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -130,13 +159,35 @@ export function useFlip(ref: RefObject<HTMLElement | null>, id: string, moved: b
       const dy = spot.py - box.top
       if (dx !== 0 || dy !== 0) {
         ran.current = true
-        const anim = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
-          duration: FLIP_MS,
-          easing: 'ease-out',
-        })
-        anim.onfinish = () => {
+        const frames = [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }]
+        const opts = { duration: FLIP_MS, easing: 'ease-out' }
+        const settle = () => {
           const r = el.getBoundingClientRect()
           spots.set(id, { x: r.left, y: r.top, px: r.left, py: r.top, at: 0 })
+        }
+        if (floating) {
+          const copy = floatingCopy(el, box, { x: spot.px, y: spot.py })
+          // The copy travels from its old spot to the new one: translate by the full distance.
+          document.body.appendChild(copy)
+          el.style.visibility = 'hidden'
+          const anim = copy.animate(
+            [{ transform: 'none' }, { transform: `translate(${-dx}px, ${-dy}px)` }],
+            { ...opts, fill: 'forwards' },
+          )
+          const done = () => {
+            stop.current = null
+            copy.remove()
+            el.style.visibility = ''
+            settle()
+          }
+          stop.current = () => {
+            anim.cancel()
+            done()
+          }
+          anim.onfinish = done
+          anim.oncancel = done
+        } else {
+          el.animate(frames, opts).onfinish = settle
         }
         return
       }

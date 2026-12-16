@@ -30,7 +30,7 @@ export function CardTile({
     disabled,
   })
   const liRef = useRef<HTMLLIElement>(null)
-  useFlip(liRef, card.id, motion === 'moved')
+  useFlip(liRef, card.id, motion === 'moved', true)
   const me = useLiveMe()
   const tag = cardTag(useLiveSignals(boardId), card.id, me)
   return (
