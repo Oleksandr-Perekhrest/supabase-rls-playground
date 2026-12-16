@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
-import { usePanelPinned } from '../demo/prefs'
+import { usePanelPinned, useRailHidden } from '../demo/prefs'
 import { isDemoUser } from '../demo/session'
 import { Rail } from '../shell/Rail'
 import { RailDrawer } from '../shell/RailDrawer'
@@ -15,6 +15,20 @@ export function AppLayout() {
   const [pinned] = usePanelPinned()
   const { teamId, boardId } = useCurrentRoute()
   const wide = useMediaQuery('(min-width: 1024px)')
+  const [railHidden, setRailHidden] = useRailHidden()
+  // Focus follows a user toggle only: never on mount or reload.
+  const focusAfterToggle = useRef(false)
+  const hideButton = useRef<HTMLButtonElement>(null)
+  const openButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!focusAfterToggle.current) return
+    focusAfterToggle.current = false
+    ;(railHidden ? openButton : hideButton).current?.focus()
+  }, [railHidden])
+  const toggleRail = (hidden: boolean) => {
+    focusAfterToggle.current = true
+    setRailHidden(hidden)
+  }
   const [drawerOpen, setDrawerOpen] = useState(false)
   // A drawer left open across a resize must not reopen when the screen narrows again.
   if (wide && drawerOpen) setDrawerOpen(false)
@@ -22,13 +36,21 @@ export function AppLayout() {
   const hasRail = panel || (boardId !== null && teamId !== null)
   return (
     <div className="flex h-dvh flex-col bg-ground text-ink">
-      <SignBar onOpenSidePanel={!wide && hasRail ? () => setDrawerOpen(true) : undefined} panel={panel} />
+      <SignBar
+        onOpenSidePanel={
+          hasRail && (!wide || railHidden) ? (wide ? () => toggleRail(false) : () => setDrawerOpen(true)) : undefined
+        }
+        sidePanelRef={openButton}
+        panel={panel}
+      />
       {!wide && panel && <RlsStrip onOpen={() => setDrawerOpen(true)} />}
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-auto">
           <Outlet />
         </div>
-        {wide && <Rail panel={panel} boardId={boardId} teamId={teamId} />}
+        {wide && !railHidden && (
+          <Rail panel={panel} boardId={boardId} teamId={teamId} onHide={() => toggleRail(true)} hideRef={hideButton} />
+        )}
       </div>
       {!wide && hasRail && (
         <RailDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} panel={panel} boardId={boardId} teamId={teamId} />

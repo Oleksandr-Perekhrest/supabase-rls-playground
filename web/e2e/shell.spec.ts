@@ -97,3 +97,38 @@ test('demo mark logs out and returns to the start', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Log in as Bob (member)' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Account' })).toHaveCount(0)
 })
+
+test('side panel can be hidden and reopened', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await demoLogin(page, 'Bob (member)')
+  const panel = page.getByRole('complementary', { name: 'RLS demo panel' })
+  await expect(panel).toBeVisible()
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Activity' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'RLS & activity' })).toBeFocused()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'RLS & activity' })).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'RLS & activity' })).not.toBeFocused()
+
+  await page.getByRole('button', { name: 'RLS & activity' }).click()
+  await expect(panel).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide side panel' })).toBeFocused()
+
+  await page.reload()
+  await expect(panel).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide side panel' })).not.toBeFocused()
+})
+
+test('Show RLS panel brings back a hidden rail', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signUp(page, 'Rail User')
+  await page.evaluate(() => localStorage.setItem('side-panel-hidden', '1'))
+  await page.reload()
+  await page.getByRole('button', { name: /^Account:/ }).click()
+  await page.getByRole('menuitem', { name: 'Show RLS panel' }).click()
+  await expect(page.getByRole('complementary', { name: 'RLS demo panel' })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('side-panel-hidden'))).toBeNull()
+})

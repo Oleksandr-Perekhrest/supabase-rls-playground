@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { isDemoUser } from '../demo/session'
@@ -22,7 +23,15 @@ const mark = (
   </>
 )
 
-export function SignBar({ onOpenSidePanel, panel }: { onOpenSidePanel?: () => void; panel: boolean }) {
+export function SignBar({
+  onOpenSidePanel,
+  sidePanelRef,
+  panel,
+}: {
+  onOpenSidePanel?: () => void
+  sidePanelRef?: Ref<HTMLButtonElement>
+  panel: boolean
+}) {
   const { user } = useAuth()
   const roomy = useMediaQuery('(min-width: 640px)')
   return (
@@ -42,6 +51,7 @@ export function SignBar({ onOpenSidePanel, panel }: { onOpenSidePanel?: () => vo
         <IdentityChip />
         {onOpenSidePanel && (
           <button
+            ref={sidePanelRef}
             type="button"
             aria-label={panel ? 'RLS & activity' : 'Activity'}
             onClick={onOpenSidePanel}

@@ -1,16 +1,22 @@
+import type { Ref } from 'react'
 import { ActivityFeed } from '../boards/ActivityFeed'
 import { RlsPanel } from '../demo/RlsPanel'
+import { CrossIcon } from '../ui/icons'
 
 export function Rail({
   panel,
   boardId,
   teamId,
   variant = 'rail',
+  onHide,
+  hideRef,
 }: {
   panel: boolean
   boardId: string | null
   teamId: string | null
   variant?: 'rail' | 'sheet'
+  onHide?: () => void
+  hideRef?: Ref<HTMLButtonElement>
 }) {
   const activity = boardId !== null && teamId !== null
   if (!panel && !activity) return null
@@ -20,6 +26,17 @@ export function Rail({
         variant === 'rail' ? 'w-[380px] shrink-0 border-l border-line' : 'min-h-0 w-full flex-1'
       }`}
     >
+      {onHide && variant === 'rail' && (
+        <button
+          ref={hideRef}
+          type="button"
+          aria-label="Hide side panel"
+          onClick={onHide}
+          className="-mb-2 inline-flex size-8 shrink-0 items-center justify-center self-end text-ink"
+        >
+          <CrossIcon />
+        </button>
+      )}
       {panel && <RlsPanel />}
       {activity && <ActivityFeed boardId={boardId} teamId={teamId} />}
     </div>

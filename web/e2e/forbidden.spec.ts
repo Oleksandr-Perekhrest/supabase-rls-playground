@@ -173,3 +173,15 @@ test('last attempt is visible without scrolling at 1440×900', async ({ page, br
   expect(box!.y + box!.height).toBeLessThanOrEqual(900)
   await ctxA.close()
 })
+
+test('forbidden mode stops counting while the panel is hidden', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  await page.getByLabel('Try forbidden actions').check()
+  await expect(page.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await expect(page.getByRole('button', { name: 'Add card' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'RLS & activity' }).click()
+  await expect(page.getByRole('button', { name: 'Add card' }).first()).toBeVisible()
+})
