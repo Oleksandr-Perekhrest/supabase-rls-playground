@@ -10,8 +10,8 @@ run "deploy_role" {
     error_message = "GitHub OIDC url"
   }
   assert {
-    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:Oleksandr-Perekhrest/supabase-rls-playground:ref:refs/heads/main"
-    error_message = "trust pinned to main of this repo"
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:Oleksandr-Perekhrest@341330495/supabase-rls-playground@1495914929:ref:refs/heads/main"
+    error_message = "trust pinned to main of this repo by immutable owner and repo ids"
   }
   assert {
     condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"

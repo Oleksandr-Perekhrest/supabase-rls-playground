@@ -20,7 +20,7 @@ resource "aws_iam_role" "deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub" = local.github_oidc_subject
         }
       }
     }]
@@ -54,4 +54,10 @@ resource "aws_iam_role_policy" "deploy" {
       },
     ]
   })
+}
+
+locals {
+  github_repo_parts = split("/", var.github_repo)
+  # Immutable subject claim format: repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:refs/heads/main.
+  github_oidc_subject = "repo:${local.github_repo_parts[0]}@${var.github_owner_id}/${local.github_repo_parts[1]}@${var.github_repo_id}:ref:refs/heads/main"
 }
