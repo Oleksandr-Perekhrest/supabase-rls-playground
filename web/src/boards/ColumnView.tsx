@@ -77,8 +77,8 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
       ref={setNodeRef}
       role="region"
       aria-label={column.name}
-      className={`flex min-h-40 w-[300px] shrink-0 snap-start flex-col gap-2 border bg-column p-2 ${
-        isOver ? 'border-accent outline outline-2 outline-accent' : 'border-line'
+      className={`flex min-h-40 w-[300px] shrink-0 snap-start flex-col bg-column ${
+        isOver ? 'outline outline-2 outline-accent' : ''
       }`}
     >
       <div className="flex items-center justify-between gap-2 bg-column-head px-2 py-1 text-column-head-ink">
@@ -143,6 +143,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
           </Menu>
         )}
       </div>
+      <div className="flex flex-1 flex-col gap-2 p-2">
       {confirmDelete && (
         <ConfirmDialog
           label="Delete column"
@@ -201,6 +202,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
             Add card
           </button>
         ))}
+      </div>
     </section>
   )
 }

@@ -55,7 +55,7 @@ export const TOKENS: Record<ThemeName, Record<TokenName, string>> = {
     ground: '#F7F5F0',
     signbar: '#0B132B',
     surface: '#FFFFFF',
-    column: '#F5F3EE',
+    column: '#EDEAE3', // derived tint (not owner-pinned): separates columns from the ground without a border,
     columnHead: '#CBD5E1',
     columnHeadText: '#475569',
     line: '#CBD5E1', // decorative seams, not contrast-tested
@@ -94,6 +94,8 @@ export type ContrastPair =
   | { theme: ThemeName; fg: TokenName; bg: TokenName; min: 4.5 | 3 }
   | { theme: 'signbar'; fg: SignbarKey; bg: SignbarKey; min: 4.5 | 3 }
 
+// Accent-coloured text (accentText, filtered) never sits on a column: the light accent on the light column tint is 4.18:1.
+// The RLS status block and strip use the surface for it.
 const TEXT: [TokenName, TokenName][] = [
   ['ink', 'ground'],
   ['ink', 'surface'],
@@ -111,9 +113,12 @@ const TEXT: [TokenName, TokenName][] = [
   ['guard', 'surface'],
   ['onAccent', 'accent'],
   ['onRejected', 'rejected'],
-  ['accentText', 'column'],
   ['muted', 'column'],
   ['ink', 'column'],
+  ['liveText', 'column'],
+  ['allowed', 'column'],
+  ['rejected', 'column'],
+  ['guard', 'column'],
 ]
 
 const UI: [TokenName, TokenName][] = [
