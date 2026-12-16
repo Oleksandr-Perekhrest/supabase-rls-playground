@@ -24,3 +24,20 @@ test('demo login as Victor, then log out returns to the landing page', async ({ 
   await page.goto('/teams')
   await expect(page).toHaveURL(/\/login/)
 })
+
+test('the four demo gates share one row on desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const boxes: { x: number; y: number; width: number; height: number }[] = []
+  for (const who of ['Alice (owner)', 'Bob (member)', 'Victor (viewer)', 'Eve (outsider)']) {
+    const box = await page.getByRole('button', { name: `Log in as ${who}` }).boundingBox()
+    expect(box).not.toBeNull()
+    boxes.push(box!)
+  }
+  const [first, ...rest] = boxes
+  for (const b of rest) {
+    expect(Math.abs(b.y - first!.y)).toBeLessThanOrEqual(2)
+    expect(Math.abs(b.width - first!.width)).toBeLessThanOrEqual(2)
+  }
+  await expect(page.getByRole('heading')).toHaveCount(1)
+})
