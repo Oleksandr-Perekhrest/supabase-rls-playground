@@ -4,21 +4,14 @@ import { useLastAttempt } from './attempts'
 import { ACTION_LABELS, capabilityRows } from './capabilities'
 import { cannotPhrases } from './cannot'
 import { OUTCOME_TEXT } from './explain'
-import { attemptHeadline, type HeadlineTone } from './headline'
+import { attemptHeadline } from './headline'
 import { useForbiddenMode } from './prefs'
+import { TONE_CLASS } from './tone'
 import { useCurrentTeamId } from './useCurrentTeamId'
 import { useProfile } from '../auth/useProfile'
 import { useAuth } from '../auth/useAuth'
 
 const CELL = { yes: 'Yes', own: 'Own only', no: 'No' } as const
-
-const TONE_CLASS: Record<HeadlineTone, string> = {
-  allowed: 'text-allowed',
-  filtered: 'text-accent-ink',
-  rejected: 'text-rejected',
-  guard: 'text-guard',
-  error: 'text-ink',
-}
 
 // One span per word and separator so each group flips in with a small stagger (see .flip-in in index.css).
 function FlipText({ text }: { text: string }) {

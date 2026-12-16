@@ -15,10 +15,15 @@ export function IdentityChip() {
         {name.charAt(0)}
       </span>
       <span className="flex min-w-0 items-center border border-signbar-line px-2 text-signbar-ink">
-        <span className="max-w-[8rem] truncate" title={name}>
+        <span className="hidden max-w-[8rem] truncate sm:inline" title={name}>
           {name}
         </span>
-        {role && <span className="shrink-0 whitespace-pre text-signbar-muted">{` · ${role}`}</span>}
+        {role && (
+          <span className="shrink-0 whitespace-pre text-signbar-muted">
+            <span className="hidden sm:inline"> · </span>
+            {role}
+          </span>
+        )}
       </span>
     </div>
   )

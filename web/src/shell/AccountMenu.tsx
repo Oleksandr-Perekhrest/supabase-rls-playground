@@ -45,7 +45,8 @@ export function AccountMenu() {
         restoreFocus={false}
         trigger={
           <span className="font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink">
-            Account{profile.data ? `: ${profile.data.display_name}` : ''}
+            Account
+            {profile.data && <span className="hidden lg:inline">{`: ${profile.data.display_name}`}</span>}
           </span>
         }
       >

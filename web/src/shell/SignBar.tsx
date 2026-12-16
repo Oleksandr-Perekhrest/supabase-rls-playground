@@ -7,21 +7,32 @@ import { IdentityChip } from './IdentityChip'
 import { RouteTrail } from './RouteTrail'
 import { ThemeToggle } from './ThemeToggle'
 
-export function SignBar() {
+export function SignBar({ onOpenSidePanel, panel }: { onOpenSidePanel?: () => void; panel: boolean }) {
   const { user } = useAuth()
   return (
-    <header className="flex h-16 shrink-0 items-center gap-4 bg-signbar px-4 text-signbar-ink">
+    <header className="flex h-16 shrink-0 items-center gap-2 bg-signbar px-3 text-signbar-ink sm:gap-4 sm:px-4">
       <Link to={isDemoUser(user) ? '/demo' : '/teams'} className="flex shrink-0 items-center gap-2 font-sign text-xl font-bold uppercase tracking-wide">
         <span aria-hidden="true" className="flex size-8 items-center justify-center bg-signbar-accent text-signbar-on-accent">
           K
         </span>
-        Team Kanban
+        <span className="sr-only lg:not-sr-only">Team Kanban</span>
       </Link>
       <div className="flex min-w-0 flex-1 items-center">
         <RouteTrail />
       </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <IdentityChip />
+        {onOpenSidePanel && (
+          <button
+            type="button"
+            aria-label={panel ? 'RLS & activity' : 'Activity'}
+            onClick={onOpenSidePanel}
+            className="font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink"
+          >
+            <span aria-hidden="true">{panel ? 'RLS' : 'Activity'}</span>
+            <span aria-hidden="true" className="hidden sm:inline">{panel ? ' & activity' : ''}</span>
+          </button>
+        )}
         {isDemoUser(user) && <DemoSwitcher />}
         <ThemeToggle />
         <AccountMenu />
