@@ -1,6 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Card } from './api'
+import type { CardChange } from '../live/changes'
 import { LiveTag } from '../live/LiveTag'
 import { cardTag } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
@@ -11,12 +12,14 @@ export function CardTile({
   card,
   disabled,
   assigneeName,
+  motion,
   onOpen,
 }: {
   boardId: string
   card: Card
   disabled: boolean
   assigneeName: string | null
+  motion?: CardChange['kind']
   onOpen: () => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -27,7 +30,7 @@ export function CardTile({
   const me = useLiveMe()
   const tag = cardTag(useLiveSignals(boardId), card.id, me)
   return (
-    <li>
+    <li className={motion ? `motion-${motion}` : undefined}>
       <button
         type="button"
         ref={setNodeRef}

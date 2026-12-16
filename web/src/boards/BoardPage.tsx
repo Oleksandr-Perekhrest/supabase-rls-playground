@@ -28,6 +28,7 @@ import { PresenceRow } from '../live/PresenceRow'
 import { addingColumns } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
 import { useLiveAction } from '../live/useLiveAction'
+import { goneItem, markOwn, useCardMotion, useColumnMotion } from '../live/useResultMotion'
 import { useShowAction } from '../demo/prefs'
 import { useMediaQuery } from '../shell/useMediaQuery'
 import { makeAnnouncements, screenReaderInstructions } from './announcements'
@@ -162,6 +163,8 @@ function BoardView({ board }: { board: Board }) {
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
   const { move, moveColumn } = useBoardMutations(board.id)
+  const cardMotion = useCardMotion(board.id, cards.data)
+  const columnMotion = useColumnMotion(board.id, columns.data)
   const [activeId, setActiveId] = useState<string | null>(null)
   // The drag draft: local column order while a card is dragged. Server data applies on drop or cancel.
   const [draft, setDraftState] = useState<Lists | null>(null)
@@ -301,6 +304,7 @@ function BoardView({ board }: { board: Board }) {
     const position = planColumnMove(columns.data, id, String(over.id))
     if (position === null) return
     const from = columns.data.find((c) => c.id === id)!.position
+    markOwn(board.id, id)
     // Synchronous, like a card drop: the columns must not flash back to the old order.
     qc.setQueryData<Column[]>(['columns', board.id], (old) => old && applyColumnMove(old, id, position))
     moveColumn.mutate({ columnId: id, position, from })
@@ -332,6 +336,7 @@ function BoardView({ board }: { board: Board }) {
         // dropPlan found the card in cards.data. Its server place is the rollback target.
         const moved = cards.data.find((c) => c.id === id)!
         const from = { columnId: moved.column_id, position: moved.position }
+        markOwn(board.id, id) // before the cache write: the diff runs right after it
         // Synchronous, before the draft clears: onMutate awaits cancelQueries, which would flash the old order.
         qc.setQueryData<Card[]>(['cards', board.id], (old) => old && applyMove(old, id, plan.columnId, plan.position))
         move.mutate({ cardId: id, columnId: plan.columnId, position: plan.position, from })
@@ -372,6 +377,9 @@ function BoardView({ board }: { board: Board }) {
     draft
       ? (draft[columnId] ?? []).flatMap((cardId) => byId.get(cardId) ?? [])
       : cardsInColumn(cards.data ?? [], columnId)
+  const goneColumns = [...columnMotion]
+    .filter(([, kind]) => kind === 'deleted')
+    .flatMap(([id]) => goneItem<Column>(id) ?? [])
   const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
     <>
@@ -528,12 +536,23 @@ function BoardView({ board }: { board: Board }) {
                 boardId={board.id}
                 column={column}
                 cards={columnCards(column.id)}
+                cardMotion={cardMotion}
+                motion={columnMotion.get(column.id)}
                 role={role}
                 memberNames={memberNames}
                 onOpenCard={(cardId) => setSearchParams({ card: cardId })}
               />
             ))}
           </SortableContext>
+          {goneColumns.map((column) => (
+            <div
+              key={column.id}
+              aria-hidden="true"
+              className="motion-column-deleted h-40 w-[300px] shrink-0 bg-column px-2 py-1 font-sign text-base font-bold uppercase tracking-wider text-column-head-ink"
+            >
+              <span className="block truncate bg-column-head">{column.name}</span>
+            </div>
+          ))}
           {showAction(role, 'column.create') &&
             (addingColumn ? (
               <form

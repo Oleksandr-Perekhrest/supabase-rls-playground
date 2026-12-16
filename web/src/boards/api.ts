@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { expectRows } from '../lib/rls'
+import { markOwn } from '../live/useResultMotion'
 import { supabase } from '../lib/supabase'
 import { applyColumnMove, applyMove, type Card, type Column } from './moves'
 
@@ -157,6 +158,7 @@ export function useBoardMutations(boardId: string) {
       moveCard(v.cardId, v.columnId, v.position),
     meta: { action: 'card.move', boardId },
     onMutate: async (v) => {
+      markOwn(boardId, v.cardId)
       const card = qc.getQueryData<Card[]>(cardsKey)?.find((c) => c.id === v.cardId)
       const from = v.from ?? (card && { columnId: card.column_id, position: card.position })
       await qc.cancelQueries({ queryKey: cardsKey })
@@ -176,6 +178,7 @@ export function useBoardMutations(boardId: string) {
     mutationFn: (v: { columnId: string; position: number; from?: number }) => moveColumn(v.columnId, v.position),
     meta: { action: 'column.edit', boardId },
     onMutate: async (v) => {
+      markOwn(boardId, v.columnId)
       const from = v.from ?? qc.getQueryData<Column[]>(columnsKey)?.find((c) => c.id === v.columnId)?.position
       await qc.cancelQueries({ queryKey: columnsKey })
       qc.setQueryData<Column[]>(columnsKey, (old) => old && applyColumnMove(old, v.columnId, v.position))

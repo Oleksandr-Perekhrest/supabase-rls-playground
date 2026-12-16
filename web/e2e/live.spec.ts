@@ -81,6 +81,26 @@ test('a closed window does not leave a stuck skeleton', async ({ page, browser }
   await context.close()
 })
 
+test('a card created elsewhere flips in on the other window but not on the creator', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  const flipped = member.waitForFunction(() => document.querySelector('.motion-created'), null, { polling: 'raf' })
+  await addCard(page, 'Flip card')
+  await flipped
+  await expect(member.locator('.motion-created')).toHaveCount(0) // gone within a moment
+  await expect(page.locator('.motion-created')).toHaveCount(0)
+  await context.close()
+})
+
+test('under reduced motion a card created elsewhere lands without running animations', async ({ page, browser }) => {
+  const { member, context } = await twoWindows(page, browser)
+  await member.emulateMedia({ reducedMotion: 'reduce' })
+  await addCard(page, 'Instant card')
+  await expect(member.getByRole('button', { name: 'Instant card', exact: true })).toBeVisible()
+  expect(await member.evaluate(() => document.getAnimations().length)).toBe(0)
+  await expect(member.locator('.motion-created')).toHaveCount(0)
+  await context.close()
+})
+
 test('a card button keeps its accessible name while tagged', async ({ page, browser }) => {
   const { member, context } = await twoWindows(page, browser)
   await addCard(page, 'Skeleton card')

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
 import { ErrorBanner } from '../components/ErrorBanner'
@@ -8,6 +8,7 @@ import { typingOn } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
 import { useLiveAction } from '../live/useLiveAction'
 import type { Role } from '../lib/types'
+import { useMediaQuery } from '../shell/useMediaQuery'
 import { useMembers } from '../teams/api'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { addComment, deleteComment, editComment, useComments } from './api'
@@ -25,6 +26,21 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   const [draft, setDraft] = useState('')
   const liveComment = useLiveAction('card.comment', { idleMs: COMMENT_IDLE_MS })
   const typing = typingOn(useLiveSignals(boardId), cardId, useLiveMe())
+
+  // Comments that other people added since the list first loaded slide in; the first load and my own do not.
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const seen = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (!comments.data) return
+    const before = seen.current
+    seen.current = new Set(comments.data.map((c) => c.id))
+    if (!before || reduceMotion) return
+    const added = comments.data.filter((c) => !before.has(c.id) && c.author_id !== user?.id).map((c) => c.id)
+    if (added.length === 0) return
+    setFresh((s) => new Set([...s, ...added]))
+    setTimeout(() => setFresh((s) => new Set([...s].filter((id) => !added.includes(id)))), 350)
+  }, [comments.data, reduceMotion, user?.id])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['comments', cardId] })
   const add = useMutation({
@@ -83,7 +99,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
         {comments.data?.map((c) => {
           const isAuthor = c.author_id === user?.id
           return (
-            <li key={c.id} className="border border-line p-2 font-body text-sm">
+            <li key={c.id} className={`border border-line p-2 font-body text-sm ${fresh.has(c.id) ? 'motion-comment' : ''}`}>
               <div className="font-sign text-xs font-semibold uppercase tracking-wider text-muted">{names.get(c.author_id) ?? 'Former member'}</div>
               {editingId === c.id ? (
                 <form onSubmit={(e) => onEdit(e, c.id)} className="space-y-2">

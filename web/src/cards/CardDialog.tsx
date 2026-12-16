@@ -6,6 +6,7 @@ import { useBoardMutations, useCards, useColumns, type Board, type Card } from '
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
 import { useLiveAction } from '../live/useLiveAction'
+import { markOwn } from '../live/useResultMotion'
 import { positionForDrop } from '../lib/position'
 import { useMembers, useMyRole } from '../teams/api'
 import { deleteCard, updateCard } from './api'
@@ -71,6 +72,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
       updateCard(card.id, { title: title.trim(), description, assignee_id: assigneeId || null }),
     meta: { action: 'card.edit', boardId: board.id, details: { title: card.title } },
     onSuccess: async () => {
+      markOwn(board.id, card.id)
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       onClose()
     },
@@ -80,6 +82,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     mutationFn: () => deleteCard(card.id),
     meta: { action: 'card.delete', boardId: board.id, details: { title: card.title } },
     onSuccess: async () => {
+      markOwn(board.id, card.id)
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       onClose()
     },
