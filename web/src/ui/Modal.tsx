@@ -52,7 +52,10 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
     el.addEventListener('close', onNativeClose)
     el.addEventListener('click', onClick)
     if (!el.open) el.showModal()
-    el.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    // Only this dialog's own target: a nested dialog's data-autofocus belongs to the nested one.
+    Array.from(el.querySelectorAll<HTMLElement>('[data-autofocus]'))
+      .find((n) => n.closest('dialog') === el)
+      ?.focus()
 
     return () => {
       el.removeEventListener('cancel', onCancel)

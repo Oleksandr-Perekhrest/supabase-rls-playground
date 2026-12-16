@@ -4,6 +4,7 @@ import { ErrorBanner } from '../components/ErrorBanner'
 import { validateAttachment } from '../lib/attachments'
 import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
+import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { deleteAttachment, uploadAttachment, useAttachments } from './attachmentsApi'
 
 type Props = { cardId: string; teamId: string; boardId: string; role: Role | null }
@@ -43,18 +44,16 @@ export function Attachments({ cardId, teamId, boardId, role }: Props) {
 
   return (
     <section role="region" aria-label="Attachments" className="space-y-2">
-      <h3 className="text-sm font-semibold">
-        Attachments
-      </h3>
-      {list.data?.length === 0 && <p className="text-sm text-gray-500">No attachments yet.</p>}
+      <h3 className={signLabelClass}>Attachments</h3>
+      {list.data?.length === 0 && <p className="font-body text-sm text-muted">No attachments yet.</p>}
       <ul className="space-y-1">
         {list.data?.map((a) => (
-          <li key={a.name} className="flex items-center gap-2 text-sm">
+          <li key={a.name} className="flex items-center gap-2 border border-line px-2 py-1 font-body text-sm">
             <a
               href={a.signedUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-blue-700 underline"
+              className="min-w-0 flex-1 truncate text-accent-ink underline"
             >
               {a.displayName}
             </a>
@@ -62,7 +61,7 @@ export function Attachments({ cardId, teamId, boardId, role }: Props) {
               <button
                 type="button"
                 disabled={remove.isPending}
-                className="rounded border px-2 py-0.5 text-xs"
+                className={buttonClass('secondary', 'sm')}
                 onClick={() => remove.mutate(a.name)}
               >
                 Delete
@@ -72,14 +71,14 @@ export function Attachments({ cardId, teamId, boardId, role }: Props) {
         ))}
       </ul>
       {showAction(role, 'attachment.upload') && (
-        <label className="block text-sm">
+        <label className={labelClass}>
           Attach file
           <input
             type="file"
             accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain"
             disabled={upload.isPending}
             onChange={onPick}
-            className="mt-1 block text-sm"
+            className={`${fieldClass} mt-1 text-sm file:mr-3 file:border-0 file:bg-column file:px-2 file:py-1 file:font-semibold file:text-ink`}
           />
         </label>
       )}

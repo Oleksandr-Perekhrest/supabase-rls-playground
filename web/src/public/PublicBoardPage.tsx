@@ -5,6 +5,8 @@ import { useBoard, useCards, useColumns, type Board, type Card } from '../boards
 import { cardsInColumn } from '../boards/moves'
 import { useComments } from '../cards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { Modal } from '../ui/Modal'
+import { buttonClass, signLabelClass } from '../ui/styles'
 import { usePublicProfiles, type PublicProfile } from './api'
 
 function isHttps(url: string | null | undefined): url is string {
@@ -98,7 +100,7 @@ function PublicBoardView({ board }: { board: Board }) {
                   >
                     {card.title}
                     {card.assignee_id && (
-                      <span className="mt-1 block text-xs text-gray-500">
+                      <span className="mt-1 block font-sign text-xs font-semibold uppercase tracking-wider text-muted">
                         <PersonName profile={names.data?.get(card.assignee_id)} />
                       </span>
                     )}
@@ -123,31 +125,23 @@ function PublicBoardView({ board }: { board: Board }) {
 
 function PublicCardDialog({ card, assignee, onClose }: { card: Card | undefined; assignee: ReactNode; onClose: () => void }) {
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-6"
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={card?.title ?? 'Card not found'}
-        className="w-full max-w-xl space-y-4 rounded bg-white p-5 shadow-lg"
-      >
+    <Modal label={card?.title ?? 'Card not found'} open onClose={onClose} className="max-w-xl overflow-y-auto">
+      <div className="space-y-4 p-5">
         {card ? (
           <>
-            <h2 className="text-lg font-semibold">{card.title}</h2>
-            <p className="whitespace-pre-wrap text-sm">{card.description}</p>
-            <p className="text-sm">Assignee: {assignee ?? 'Unassigned'}</p>
+            <h2 className="font-sign text-xl font-semibold text-ink">{card.title}</h2>
+            <p className="whitespace-pre-wrap font-body text-sm">{card.description}</p>
+            <p className="font-body text-sm">Assignee: {assignee ?? 'Unassigned'}</p>
             <PublicComments cardId={card.id} />
           </>
         ) : (
-          <p className="text-sm">This card does not exist, or it is not public.</p>
+          <p className="font-body text-sm">This card does not exist, or it is not public.</p>
         )}
-        <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={onClose}>
+        <button type="button" className={buttonClass('secondary')} onClick={onClose}>
           Close
         </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -156,12 +150,12 @@ function PublicComments({ cardId }: { cardId: string }) {
   const names = usePublicProfiles((comments.data ?? []).map((c) => c.author_id))
   return (
     <section role="region" aria-label="Comments" className="space-y-3">
-      <h3 className="text-sm font-semibold">Comments</h3>
+      <h3 className={signLabelClass}>Comments</h3>
       <ErrorBanner error={comments.error ?? names.error} />
       <ul className="space-y-2">
         {comments.data?.map((c) => (
-          <li key={c.id} className="rounded border border-gray-200 p-2 text-sm">
-            <div className="text-xs text-gray-500"><PersonName profile={names.data?.get(c.author_id)} /></div>
+          <li key={c.id} className="border border-line p-2 font-body text-sm">
+            <div className="font-sign text-xs font-semibold uppercase tracking-wider text-muted"><PersonName profile={names.data?.get(c.author_id)} /></div>
             <p className="whitespace-pre-wrap">{c.body}</p>
           </li>
         ))}

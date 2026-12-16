@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
 import { cardsInColumn } from '../boards/moves'
@@ -10,6 +10,9 @@ import { useMembers, useMyRole } from '../teams/api'
 import { deleteCard, updateCard } from './api'
 import { Attachments } from './Attachments'
 import { Comments } from './Comments'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Modal } from '../ui/Modal'
+import { buttonClass, fieldClass as baseFieldClass, labelClass } from '../ui/styles'
 
 type Props = { board: Board; cardId: string; onClose: () => void }
 
@@ -20,7 +23,7 @@ export function CardDialog({ board, cardId, onClose }: Props) {
   if (!card) {
     return (
       <Shell label="Card not found" onClose={onClose}>
-        <p className="text-sm">This card does not exist, or you do not have access.</p>
+        <p className="font-body text-sm">This card does not exist, or you do not have access.</p>
         <CloseButton onClose={onClose} />
       </Shell>
     )
@@ -28,22 +31,17 @@ export function CardDialog({ board, cardId, onClose }: Props) {
   return <CardForm board={board} card={card} onClose={onClose} />
 }
 
-function Shell({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+function Shell({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-6"
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
-      <div role="dialog" aria-modal="true" aria-label={label} className="w-full max-w-xl space-y-4 rounded bg-white p-5 shadow-lg">
-        {children}
-      </div>
-    </div>
+    <Modal label={label} open onClose={onClose} className="max-w-xl overflow-y-auto">
+      <div className="space-y-5 p-5">{children}</div>
+    </Modal>
   )
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
   return (
-    <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={onClose}>
+    <button type="button" className={buttonClass('secondary')} onClick={onClose}>
       Close
     </button>
   )
@@ -82,6 +80,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       onClose()
     },
+    onError: () => setConfirming(false),
   })
 
   function onSave(e: FormEvent) {
@@ -97,21 +96,21 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     move.mutate({ cardId: card.id, columnId, position: positionForDrop(siblings, siblings.length) })
   }
 
-  const fieldClass = 'mt-1 block w-full rounded border border-gray-300 px-2 py-1 disabled:bg-gray-100'
+  const fieldClass = `${baseFieldClass} mt-1 disabled:opacity-60`
   const assigneeKnown = assigneeId === '' || members.data?.some((m) => m.user_id === assigneeId)
 
   return (
     <Shell label={card.title} onClose={onClose}>
-      <form onSubmit={onSave} className="space-y-3">
-        <label className="block text-sm">
+      <form onSubmit={onSave} className="space-y-4">
+        <label className={labelClass}>
           Title
           <input required disabled={!canEdit} value={title} onChange={(e) => setTitle(e.target.value)} className={fieldClass} />
         </label>
-        <label className="block text-sm">
+        <label className={labelClass}>
           Description
           <textarea disabled={!canEdit} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} className={fieldClass} />
         </label>
-        <label className="block text-sm">
+        <label className={labelClass}>
           Assignee
           <select disabled={!canEdit} value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={fieldClass}>
             <option value="">Unassigned</option>
@@ -123,7 +122,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
             ))}
           </select>
         </label>
-        <label className="block text-sm">
+        <label className={labelClass}>
           Column
           <select
             disabled={!canEdit}
@@ -141,14 +140,16 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
         <ErrorBanner error={save.error ?? remove.error ?? move.error} />
         <div className="flex flex-wrap items-center gap-2">
           {canEdit && (
-            <button type="submit" disabled={save.isPending} className="rounded bg-gray-900 px-3 py-1.5 text-sm text-white">
+            <button type="submit" disabled={save.isPending} className={buttonClass('primary')}>
               Save
             </button>
           )}
-          {canDelete && !confirming && (
+          <CloseButton onClose={onClose} />
+          <span className="flex-1" aria-hidden="true" />
+          {canDelete && (
             <button
               type="button"
-              className="rounded border border-red-300 px-3 py-1.5 text-sm text-red-700"
+              className={buttonClass('danger')}
               onClick={() => {
                 remove.reset()
                 setConfirming(true)
@@ -157,27 +158,21 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
               Delete card
             </button>
           )}
-          {canDelete && confirming && (
-            <>
-              <span className="text-sm">Delete this card? This cannot be undone.</span>
-              <button
-                type="button"
-                disabled={remove.isPending}
-                className="rounded bg-red-700 px-3 py-1.5 text-sm text-white"
-                onClick={() => remove.mutate()}
-              >
-                Confirm delete
-              </button>
-              <button type="button" className="rounded border px-3 py-1.5 text-sm" onClick={() => setConfirming(false)}>
-                Cancel
-              </button>
-            </>
-          )}
-          <CloseButton onClose={onClose} />
         </div>
       </form>
       <Attachments cardId={card.id} teamId={board.team_id} boardId={board.id} role={role} />
       <Comments cardId={card.id} teamId={board.team_id} boardId={board.id} role={role} />
+      {confirming && (
+        <ConfirmDialog
+          label="Delete card"
+          message="Delete this card? This cannot be undone."
+          confirmLabel="Confirm delete"
+          pending={remove.isPending}
+          error={remove.error}
+          onConfirm={() => remove.mutate()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </Shell>
   )
 }
