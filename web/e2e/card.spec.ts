@@ -155,6 +155,23 @@ test('clicking the backdrop closes the card dialog', async ({ page }) => {
   await expect(dialog).toHaveCount(0)
 })
 
+test('dragging a text selection from a field onto the backdrop keeps the dialog and the draft', async ({ page }) => {
+  await setup(page, 'Drag Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  const description = dialog.getByLabel('Description')
+  await description.fill('Unsaved draft text')
+  const box = (await description.boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(5, 300)
+  await page.mouse.up()
+  // The close is a synchronous click handler plus a React commit: let both run before asserting.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await expect(dialog).toBeVisible()
+  await expect(description).toHaveValue('Unsaved draft text')
+})
+
 test('Escape in the delete confirm closes only the confirm', async ({ page }) => {
   await setup(page, 'Confirm Owner')
   await page.getByRole('button', { name: 'Task one' }).click()
