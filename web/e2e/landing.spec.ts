@@ -6,7 +6,7 @@ test('landing page shows the pitch and demo logins', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Team Kanban' })).toBeVisible()
   await expect(page.getByText('A team Kanban board that demonstrates Supabase Row Level Security.')).toBeVisible()
   for (const who of ['Alice (owner)', 'Bob (member)', 'Victor (viewer)', 'Eve (outsider)']) {
-    await expect(page.getByRole('button', { name: `Log in as ${who}` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Log in as ${who}`, exact: true })).toBeVisible()
   }
   await expect(page.getByRole('link', { name: 'Sign up' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Log in', exact: true })).toBeVisible()
@@ -30,7 +30,7 @@ test('the four demo gates share one row on desktop', async ({ page }) => {
   await page.goto('/')
   const boxes: { x: number; y: number; width: number; height: number }[] = []
   for (const who of ['Alice (owner)', 'Bob (member)', 'Victor (viewer)', 'Eve (outsider)']) {
-    const box = await page.getByRole('button', { name: `Log in as ${who}` }).boundingBox()
+    const box = await page.getByRole('button', { name: `Log in as ${who}`, exact: true }).boundingBox()
     expect(box).not.toBeNull()
     boxes.push(box!)
   }

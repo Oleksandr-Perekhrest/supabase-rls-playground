@@ -28,7 +28,7 @@ export function LandingPage() {
   const REPO = 'https://github.com/Oleksandr-Perekhrest/supabase-rls-playground'
   const linkClass = 'text-accent-ink underline underline-offset-2 hover:brightness-110'
   const seen = [
-    { text: 'RLS rejects or filters real requests, not mocked ones.', href: `${REPO}#how-authorization-works` },
+    { text: 'RLS rejects or filters real requests.', href: `${REPO}#how-authorization-works` },
     { text: 'Ghosts work the board every few minutes.', href: `${REPO}#try-it` },
     { text: 'The shared world resets daily at 03:01 UTC.', href: `${REPO}#try-it` },
   ]
@@ -59,13 +59,14 @@ export function LandingPage() {
                     type="button"
                     disabled={pending}
                     onClick={() => void login(u.key)}
+                    aria-labelledby={`gate-name-${u.key}`}
                     aria-describedby={`gate-${u.key}`}
                     className="flex w-full min-w-0 flex-col items-start gap-3 rounded-none border border-line bg-surface p-4 text-left text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <span aria-hidden="true" className="flex size-10 items-center justify-center bg-accent font-sign text-2xl font-bold text-on-accent">
                       {g.gate}
                     </span>
-                    <span className="font-sign text-xl font-bold uppercase tracking-wide">
+                    <span id={`gate-name-${u.key}`} className="font-sign text-xl font-bold uppercase tracking-wide">
                       Log in as {u.name} ({u.label})
                     </span>
                     <span id={`gate-${u.key}`} className="text-sm text-muted">
