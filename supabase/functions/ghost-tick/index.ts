@@ -250,6 +250,7 @@ interface LiveMessage {
 }
 
 const HEARTBEAT_MS = 3000
+const SEND_TIMEOUT_MS = 1500
 const DELAYS_MS: Record<GhostAction, [number, number]> = {
   move: [3000, 5000],
   attempt_move: [3000, 5000],
@@ -298,6 +299,8 @@ class Signal {
     try {
       const res = await fetch(`${this.url}/realtime/v1/api/broadcast`, {
         method: 'POST',
+        // Signals are cosmetic: a stalled Realtime must not hold the tick (pg_net gives it 30 s).
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         headers: { apikey: this.anonKey, Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: [{ topic: `board:${this.boardId}`, event: 'live', payload, private: true }],

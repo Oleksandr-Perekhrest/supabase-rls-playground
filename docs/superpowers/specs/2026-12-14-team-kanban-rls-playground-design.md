@@ -212,7 +212,7 @@ docs/              specs, plans, RLS explainer
 | DB size | < 50 MB (reset daily) | 500 MB |
 | Storage | < 100 MB (1 MB cap, reset daily) | 1 GB |
 | Realtime connections | handful | 200 concurrent peak |
-| Realtime messages | ~0.2M/month from ghosts (start, 1 to 3 beats and end per tick, about 4 per minute, plus a few per visitor) | 2M/month (also 100 messages/s) |
+| Realtime messages | ~0.2M/month from ghosts (start, 0 to 3 beats and end per tick, about 4 per minute, plus a few per visitor) | 2M/month (also 100 messages/s) |
 | CloudFront | ≪ 1 GB/month | 1 TB always free |
 | S3 | few MB | pennies (credits, then Paid plan) |
 

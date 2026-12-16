@@ -243,47 +243,53 @@ describe('ghost-tick', () => {
       channels = []
     })
 
-    // Messages from this tick: every one that carries the target card and the ghost's actor id.
+    // The messages of this tick only: cron ghosts also run on this board, so everything is filtered
+    // by the sid of the first start after `since` that targets the card the tick reported.
     async function tickMessages(card_id: string, userId: string, since: number): Promise<LiveMessage[]> {
       // Ends can trail the HTTP response by a few ms.
       await new Promise((r) => setTimeout(r, 500))
-      return heard
-        .filter((h) => h.at >= since && h.msg.actor.userId === userId && h.msg.target.cardId === card_id)
-        .map((h) => h.msg)
+      const start = heard.find(
+        (h) =>
+          h.at >= since &&
+          h.msg.phase === 'start' &&
+          h.msg.actor.userId === userId &&
+          h.msg.target.cardId === card_id,
+      )
+      expect(start).toBeDefined()
+      return heard.filter((h) => h.msg.sid === start!.msg.sid).map((h) => h.msg)
     }
 
     it('announces a comment before it lands, then ends the signal', async () => {
       const startedAt = Date.now()
-      let startCount: number | null = null
-      let cardId = ''
+      // Per sid, the comment count taken while the ghost is still waiting after announcing.
+      const countsAtStart = new Map<string, Promise<number>>()
       onMessage = (msg) => {
         if (msg.phase !== 'start' || msg.kind !== 'card.comment' || msg.actor.userId !== danId) return
-        if (cardId) return
-        cardId = msg.target.cardId!
-        // Counted while the ghost is still waiting, so the comment cannot be in the count yet.
-        void admin
-          .from('card_comments')
-          .select('id', { count: 'exact', head: true })
-          .eq('card_id', cardId)
-          .eq('author_id', danId)
-          .then((r) => {
-            startCount = r.count ?? 0
-          })
+        countsAtStart.set(
+          msg.sid,
+          Promise.resolve(
+            admin
+              .from('card_comments')
+              .select('id', { count: 'exact', head: true })
+              .eq('card_id', msg.target.cardId!)
+              .eq('author_id', danId),
+          ).then((r) => r.count ?? 0),
+        )
       }
       const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'comment', delay_ms: 1500 })
       onMessage = null
       expect(res.status).toBe(200)
       const tick = res.body as Tick
       expect(tick).toMatchObject({ ghost: 'dan', action: 'comment', outcome: 'done' })
-      expect(cardId).toBe(tick.card_id)
 
       const msgs = await tickMessages(tick.card_id!, danId, startedAt)
       const sid = msgs[0]!.sid
-      const mine = msgs.filter((m) => m.sid === sid)
+      const mine = msgs
       expect(mine[0]).toMatchObject({ phase: 'start', kind: 'card.comment' })
       expect(mine[0]!.actor).toMatchObject({ ghost: true, clientId: 'ghost:dan', tabId: 'ghost:dan' })
       expect(mine[mine.length - 1]!.phase).toBe('end')
-      expect(startCount).not.toBeNull()
+      const startCount = await countsAtStart.get(sid)
+      expect(startCount).toBeDefined()
       const after = await admin
         .from('card_comments')
         .select('id', { count: 'exact', head: true })
