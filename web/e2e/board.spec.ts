@@ -203,6 +203,25 @@ test('copy the public link', async ({ page, context }) => {
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
 })
 
+test('a public board keeps the page inside a phone viewport, and signed-in owners get no anon-role sentence', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signUp(page, 'Narrow Owner')
+  await createTeamAndBoard(page)
+  await page.getByRole('button', { name: 'Board menu' }).click()
+  await page.getByRole('menuitem', { name: 'Make board public' }).click()
+  const link = page.getByLabel('Public link')
+  await expect(link).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  // Clipped overflow does not widen the page, so also check the field itself stays on screen.
+  const field = (await link.boundingBox())!
+  expect(field.x + field.width).toBeLessThanOrEqual(390 - 16)
+  expect(field.width).toBeGreaterThanOrEqual(160)
+
+  await page.goto(await link.inputValue())
+  await expect(page.getByText('Public board — read-only view. Anyone with this link can see it.')).toBeVisible()
+  await expect(page.getByText('RLS for the anon role')).toHaveCount(0)
+})
+
 test('focus returns to the menu trigger after menu actions', async ({ page }) => {
   await signUp(page, 'Focus Owner')
   await createTeamAndBoard(page)

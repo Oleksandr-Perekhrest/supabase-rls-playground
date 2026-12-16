@@ -52,7 +52,7 @@ export function PublicBoardPage() {
     <main className="min-h-screen space-y-4 bg-ground p-6 text-ink">
       {isPublic && (
         <p className="border border-l-4 border-line border-l-live bg-surface px-3 py-2 font-body text-sm">
-          Public board — read-only view. Anyone with this link can see it. RLS for the anon role lets you read only.
+          Public board — read-only view. Anyone with this link can see it.{!user && ' RLS for the anon role lets you read only.'}
         </p>
       )}
       <ErrorBanner error={board.error} />

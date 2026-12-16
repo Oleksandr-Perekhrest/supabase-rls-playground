@@ -222,14 +222,14 @@ function BoardView({ board }: { board: Board }) {
             <span className="border border-allowed px-2 py-0.5 font-sign text-sm font-semibold uppercase tracking-wider text-allowed">
               Public
             </span>
-            <label className="flex items-center gap-2 font-body text-sm">
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 font-body text-sm">
               Public link
               <input
                 ref={linkRef}
                 readOnly
                 value={publicBoardLink(board.id)}
                 onFocus={(e) => e.currentTarget.select()}
-                className={`${fieldClass} !w-80 !py-1 !text-xs`}
+                className={`${fieldClass} min-w-40 flex-1 max-w-80 !py-1 !text-xs`}
               />
             </label>
             <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => void copyLink()}>
