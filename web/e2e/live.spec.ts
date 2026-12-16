@@ -168,4 +168,12 @@ test('the demo board shows the ghosts', async ({ page }) => {
   const list = page.getByRole('list', { name: 'On this board' })
   await expect(list.getByRole('listitem', { name: 'Dan (ghost)' })).toBeVisible()
   await expect(list.getByRole('listitem', { name: 'Olena (ghost)' })).toBeVisible()
+  // Keyboard focus reveals the name.
+  const dan = list.getByRole('listitem', { name: 'Dan (ghost)' })
+  await expect(dan.getByTestId('presence-tooltip')).toBeHidden()
+  await dan.getByRole('img').focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(dan.getByTestId('presence-tooltip')).toBeVisible()
+  await expect(dan.getByTestId('presence-tooltip')).toHaveText('Dan (ghost)')
 })
