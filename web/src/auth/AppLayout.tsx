@@ -16,6 +16,8 @@ export function AppLayout() {
   const { teamId, boardId } = useCurrentRoute()
   const wide = useMediaQuery('(min-width: 1024px)')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  // A drawer left open across a resize must not reopen when the screen narrows again.
+  if (wide && drawerOpen) setDrawerOpen(false)
   const panel = isDemoUser(user) || pinned
   const hasRail = panel || (boardId !== null && teamId !== null)
   return (

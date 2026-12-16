@@ -51,6 +51,9 @@ test.describe('phone width', () => {
 
     await demoLogin(page, 'Victor (viewer)')
     await expect(page.getByRole('link', { name: 'Back to Acme Demo Team' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Account: Victor/ })).toBeVisible()
+    const box = await page.getByRole('button', { name: /^Account: Victor/ }).boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(24)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
 })

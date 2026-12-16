@@ -27,7 +27,7 @@ export function SignBar({ onOpenSidePanel, panel }: { onOpenSidePanel?: () => vo
             type="button"
             aria-label={panel ? 'RLS & activity' : 'Activity'}
             onClick={onOpenSidePanel}
-            className="font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink"
+            className="inline-flex min-h-6 items-center px-1 font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink"
           >
             <span aria-hidden="true">{panel ? 'RLS' : 'Activity'}</span>
             <span aria-hidden="true" className="hidden sm:inline">{panel ? ' & activity' : ''}</span>

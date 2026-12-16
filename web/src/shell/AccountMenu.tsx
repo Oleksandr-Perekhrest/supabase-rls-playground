@@ -39,14 +39,19 @@ export function AccountMenu() {
     rename.mutate(name.trim())
   }
 
+  const accountLabel = `Account${profile.data ? `: ${profile.data.display_name}` : ''}`
+
   return (
     <>
       <Menu
         restoreFocus={false}
         trigger={
           <span className="font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink">
-            Account
-            {profile.data && <span className="hidden lg:inline">{`: ${profile.data.display_name}`}</span>}
+            {/* Below lg the name is visually dropped but stays in the accessible name. */}
+            <span className="sr-only">{accountLabel}</span>
+            <span aria-hidden="true">
+              Account<span className="hidden lg:inline">{profile.data ? `: ${profile.data.display_name}` : ''}</span>
+            </span>
           </span>
         }
       >
