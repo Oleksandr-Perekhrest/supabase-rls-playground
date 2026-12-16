@@ -14,10 +14,12 @@ infra/.terraform/
 *.tfstate
 *.tfstate.*
 infra/backend.hcl
-crash.log
-crash.*.log
-override.tf
-override.tf.json
-*_override.tf
-*_override.tf.json
+# Scoped to infra/: Terraform only runs there. *.tfstate and *.tfvars stay repo-wide on purpose,
+# since they can hold secrets wherever someone runs Terraform.
+infra/**/crash.log
+infra/**/crash.*.log
+infra/**/override.tf
+infra/**/override.tf.json
+infra/**/*_override.tf
+infra/**/*_override.tf.json
 *.tfvars

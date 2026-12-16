@@ -38,6 +38,18 @@ run "deploy_role" {
     error_message = "trust has exactly one statement"
   }
   assert {
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Effect == "Allow" && jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Action == "sts:AssumeRoleWithWebIdentity"
+    error_message = "trust allows only AssumeRoleWithWebIdentity"
+  }
+  assert {
+    condition     = jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Principal == { Federated = aws_iam_openid_connect_provider.github.arn }
+    error_message = "trust principal is only the GitHub OIDC provider"
+  }
+  assert {
+    condition     = keys(jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition) == ["StringEquals"] && length(jsondecode(aws_iam_role.deploy.assume_role_policy).Statement[0].Condition.StringEquals) == 2
+    error_message = "trust conditions are exactly the StringEquals aud and sub pins"
+  }
+  assert {
     condition     = [for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement : s if s.Sid == "ListSite"][0].Resource == aws_s3_bucket.site.arn
     error_message = "list only this bucket"
   }
