@@ -219,3 +219,30 @@ test('a forbidden card drag snaps back and is explained', async ({ page }) => {
   await expect(todo.getByTestId('card').first()).toContainText(title, { timeout: 3000 })
   await expect(doing.getByTestId('card').filter({ hasText: title })).toHaveCount(0, { timeout: 3000 })
 })
+
+test('a forbidden column drag snaps back and is explained', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await demoLogin(page, 'Victor (viewer)')
+  await openProductLaunch(page)
+  const order = () => page.getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+  await expect(page.getByRole('region').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Move column / })).toHaveCount(0)
+  const before = await order()
+  const last = before.at(-1)!
+  await page.getByLabel('Try forbidden actions').check()
+
+  const from = await center(page.getByRole('button', { name: `Move column ${last}` }))
+  const first = await center(page.getByRole('region', { name: before[0]! }))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 10, from.y, { steps: 3 })
+  await page.mouse.move(first.x - 100, first.top + 40, { steps: 20 })
+  await page.mouse.up()
+
+  const panel = page.getByRole('status', { name: 'Last attempt' })
+  await expect(panel).toContainText('Edit columns')
+  // OUTCOME_TEXT.filtered in src/demo/explain.ts.
+  await expect(panel).toContainText("Filtered out by RLS: 0 rows affected. You can't see or touch this row.")
+  await expect(panel).toContainText('columns_update')
+  await expect.poll(order, { timeout: 3000 }).toEqual(before)
+})

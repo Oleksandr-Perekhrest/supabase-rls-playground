@@ -79,3 +79,11 @@ export function CrossIcon(p: P) {
     </Icon>
   )
 }
+
+export function GripIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={4} />
+    </Icon>
+  )
+}

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { useDroppable } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
@@ -8,6 +8,7 @@ import type { Role } from '../lib/types'
 import { createCard, deleteColumn, renameColumn, type Card, type Column } from './api'
 import { CardTile } from './CardTile'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { GripIcon } from '../ui/icons'
 import { Menu, MenuItem } from '../ui/Menu'
 import { buttonClass, fieldClass } from '../ui/styles'
 
@@ -23,7 +24,11 @@ type Props = {
 export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCard }: Props) {
   const qc = useQueryClient()
   const showAction = useShowAction()
-  const { setNodeRef, isOver } = useDroppable({ id: column.id, data: { type: 'column' } })
+  const canEditColumn = showAction(role, 'column.edit')
+  // One node for both roles: the card drop target and the sortable column. Disabling only
+  // `draggable` keeps it a card drop target for users who may not move columns.
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging, isOver, active } =
+    useSortable({ id: column.id, data: { type: 'column' }, disabled: { draggable: !canEditColumn, droppable: false } })
   const menuRef = useRef<HTMLButtonElement>(null)
   const skipRestore = useRef(false)
   const [renaming, setRenaming] = useState(false)
@@ -60,7 +65,6 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
   })
 
   const canEdit = showAction(role, 'card.move')
-  const canRenameColumn = showAction(role, 'column.edit')
   const canDeleteColumn = showAction(role, 'column.delete')
   const canAddCard = showAction(role, 'card.create')
 
@@ -78,11 +82,24 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
       ref={setNodeRef}
       role="region"
       aria-label={column.name}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
       className={`flex max-h-full min-h-0 w-[300px] shrink-0 snap-start flex-col bg-column ${
-        isOver ? 'outline outline-2 outline-accent' : ''
-      }`}
+        isOver && active?.data.current?.type === 'card' ? 'outline outline-2 outline-accent' : ''
+      } ${isDragging ? 'outline-dashed outline-2 outline-line *:opacity-0' : ''}`}
     >
       <div className="flex items-center justify-between gap-2 bg-column-head px-2 py-1 text-column-head-ink">
+        {canEditColumn && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            aria-label={`Move column ${column.name}`}
+            className="inline-flex shrink-0 cursor-grab touch-none items-center rounded-none p-1"
+          >
+            <GripIcon size={16} />
+          </button>
+        )}
         {renaming ? (
           <form onSubmit={onRename} className="flex min-w-0 gap-1">
             <input
@@ -101,14 +118,14 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
             </button>
           </form>
         ) : (
-          <div className="flex min-w-0 items-center gap-2 font-sign text-base font-bold uppercase tracking-wider">
+          <div className="flex min-w-0 flex-1 items-center gap-2 font-sign text-base font-bold uppercase tracking-wider">
             <h2 title={column.name} className="min-w-0 truncate">
               {column.name}
             </h2>
             <span className="bg-accent px-1.5 text-sm font-semibold text-on-accent">{cards.length}</span>
           </div>
         )}
-        {(canRenameColumn || canDeleteColumn || canAddCard) && (
+        {(canEditColumn || canDeleteColumn || canAddCard) && (
           <Menu
             label="Column menu"
             portal={false}
@@ -129,7 +146,7 @@ export function ColumnView({ boardId, column, cards, role, memberNames, onOpenCa
                 Add card
               </MenuItem>
             )}
-            {canRenameColumn && (
+            {canEditColumn && (
               <MenuItem
                 onSelect={() => {
                   skipRestore.current = true // the inline form autofocuses its input

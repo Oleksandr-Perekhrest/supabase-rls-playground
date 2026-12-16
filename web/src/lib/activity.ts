@@ -10,7 +10,7 @@ const DENIED_PHRASES: Record<string, string> = {
   'card.move': 'move a card',
   'card.delete': 'delete a card',
   'column.create': 'add a column',
-  'column.edit': 'rename a column',
+  'column.edit': 'edit a column',
   'column.delete': 'delete a column',
   'comment.create': 'comment',
   'comment.edit': 'edit a comment',
@@ -51,6 +51,9 @@ export function describeActivity(
     }
     case 'columns.insert':
       return `${actorName} added column "${str(details.name)}"`
+    case 'columns.update':
+      // One trigger action covers renames and reorders.
+      return `${actorName} updated column "${str(details.name)}"`
     case 'card_comments.insert':
       return `${actorName} commented: "${str(details.body)}"`
     case 'team_members.insert':

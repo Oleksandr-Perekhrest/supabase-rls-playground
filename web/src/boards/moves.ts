@@ -1,5 +1,7 @@
-// Pure card-ordering helpers. Must not import lib/supabase.ts so unit tests run without env vars.
+// Pure card and column ordering helpers. Must not import lib/supabase.ts so unit tests run without env vars.
 import { positionForDrop } from '../lib/position'
+
+export type Column = { id: string; name: string; position: number }
 
 export type Card = {
   id: string
@@ -21,6 +23,11 @@ export function applyMove(cards: Card[], cardId: string, columnId: string, posit
   return cards
     .map((c) => (c.id === cardId ? { ...c, column_id: columnId, position } : c))
     .sort((a, b) => a.position - b.position)
+}
+
+/** The optimistic cache transform for a column drop: patch its position and keep the array sorted. */
+export function applyColumnMove(columns: Column[], columnId: string, position: number): Column[] {
+  return columns.map((c) => (c.id === columnId ? { ...c, position } : c)).sort((a, b) => a.position - b.position)
 }
 
 /** Column id to the ordered card ids in it: the drag draft. */
@@ -78,4 +85,17 @@ export function dropPlan(cards: Card[], lists: Lists, activeId: string): { colum
     if ((before === undefined || before < moved.position) && (after === undefined || moved.position < after)) return null
   }
   return { columnId, position: positionForDrop(siblings, index) }
+}
+
+/**
+ * Where a dragged column lands: it takes the over column's index (arrayMove semantics).
+ * Returns null when its index does not change.
+ */
+export function planColumnMove(columns: Column[], activeId: string, overId: string): number | null {
+  const sorted = [...columns].sort((a, b) => a.position - b.position)
+  const from = sorted.findIndex((c) => c.id === activeId)
+  const to = sorted.findIndex((c) => c.id === overId)
+  if (from === -1 || to === -1 || from === to) return null
+  const siblings = sorted.filter((c) => c.id !== activeId).map((c) => c.position)
+  return positionForDrop(siblings, to)
 }

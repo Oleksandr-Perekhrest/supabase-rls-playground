@@ -328,7 +328,7 @@ async function threeCards(page: Page, name: string): Promise<void> {
 
 test('a card dropped between two cards lands between them', async ({ page }) => {
   await threeCards(page, 'Gap Owner')
-  const one = await box(page.getByRole('button', { name: 'One' }))
+  const one = await box(page.getByRole('button', { name: 'One', exact: true }))
   const two = await box(page.getByRole('button', { name: 'Two' }))
   await grab(page, page.getByRole('button', { name: 'Three' }))
   await page.mouse.move(one.x + one.width / 2, (one.y + one.height + two.y) / 2, { steps: 15 })
@@ -340,7 +340,7 @@ test('a card dropped between two cards lands between them', async ({ page }) => 
 
 test('cards make room while dragging', async ({ page }) => {
   await threeCards(page, 'Room Owner')
-  const one = page.getByRole('button', { name: 'One' })
+  const one = page.getByRole('button', { name: 'One', exact: true })
   const before = await box(one)
   await grab(page, page.getByRole('button', { name: 'Three' }))
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 4, { steps: 15 })
@@ -366,7 +366,7 @@ test('a card dropped below the last card or into an empty column lands last', as
 
   const doing = page.getByRole('region', { name: 'In progress' })
   const last = await box(doing.getByRole('button', { name: 'Doing B' }))
-  await grab(page, page.getByRole('button', { name: 'One' }))
+  await grab(page, page.getByRole('button', { name: 'One', exact: true }))
   await page.mouse.move(last.x + last.width / 2, last.y + last.height + 40, { steps: 15 })
   await page.mouse.up()
   await expect.poll(() => cardTitles(page, 'In progress')).toEqual(['Doing A', 'Doing B', 'One'])
@@ -386,7 +386,7 @@ test('keyboard reorders within a column', async ({ page }) => {
   await threeCards(page, 'Keys Owner')
   const two = page.getByRole('button', { name: 'Two' })
   const twoBefore = await box(two)
-  await page.getByRole('button', { name: 'One' }).focus()
+  await page.getByRole('button', { name: 'One', exact: true }).focus()
   await page.keyboard.press('Space')
   await expect(page.getByTestId('drag-overlay')).toBeVisible()
   await page.keyboard.press('ArrowDown')
@@ -396,4 +396,69 @@ test('keyboard reorders within a column', async ({ page }) => {
   await expect.poll(() => cardTitles(page, 'To do')).toEqual(['Two', 'One', 'Three'])
   await page.reload()
   await expect.poll(() => cardTitles(page, 'To do')).toEqual(['Two', 'One', 'Three'])
+})
+
+const columnOrder = (page: Page) =>
+  page.getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+
+test('columns reorder by dragging the handle', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signUp(page, 'Column Drag Owner')
+  await createTeamAndBoard(page)
+  const handle = await box(page.getByRole('button', { name: 'Move column Done' }))
+  const todo = await box(page.getByRole('region', { name: 'To do' }))
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handle.x + handle.width / 2 - 10, handle.y + handle.height / 2, { steps: 3 })
+  await page.mouse.move(todo.x + 20, todo.y + 40, { steps: 20 })
+  await page.mouse.up()
+  await expect.poll(() => columnOrder(page)).toEqual(['Done', 'To do', 'In progress'])
+  await page.reload()
+  await expect.poll(() => columnOrder(page)).toEqual(['Done', 'To do', 'In progress'])
+})
+
+test('columns reorder from the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signUp(page, 'Column Keys Owner')
+  await createTeamAndBoard(page)
+  for (const [column, title] of [['To do', 'Alpha'], ['In progress', 'Beta'], ['Done', 'Gamma']] as const) {
+    await addCard(page, column, title)
+  }
+  const doing = page.getByRole('region', { name: 'In progress' })
+  const doingBefore = await box(doing)
+  await page.getByRole('button', { name: 'Move column To do' }).focus()
+  await page.keyboard.press('Space')
+  await expect(page.getByTestId('column-drag-overlay')).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  // In progress moves left into To do's slot once the keyboard drag is over it.
+  await expect.poll(async () => (await doing.boundingBox())!.x).toBeLessThan(doingBefore.x - 100)
+  await page.keyboard.press('Space')
+  await expect.poll(() => columnOrder(page)).toEqual(['In progress', 'To do', 'Done'])
+  await page.reload()
+  await expect.poll(() => columnOrder(page)).toEqual(['In progress', 'To do', 'Done'])
+})
+
+test('the column handle does not start card drags and a card drag does not move columns', async ({ page }) => {
+  await threeCards(page, 'Mixed Drag Owner')
+  const doing = await box(page.getByRole('region', { name: 'In progress' }).getByTestId('column-scroll'))
+  await grab(page, page.getByRole('button', { name: 'One', exact: true }))
+  await page.mouse.move(doing.x + doing.width / 2, doing.y + 40, { steps: 15 })
+  await expect(page.getByTestId('drag-overlay')).toBeVisible()
+  await expect(page.getByTestId('column-drag-overlay')).toHaveCount(0)
+  await page.mouse.up()
+  await expect.poll(() => cardTitles(page, 'In progress')).toEqual(['One'])
+  await page.reload()
+  await expect.poll(() => cardTitles(page, 'In progress')).toEqual(['One'])
+  expect(await columnOrder(page)).toEqual(['To do', 'In progress', 'Done'])
+
+  // A column drag shows the column ghost, not a card.
+  const handle = await box(page.getByRole('button', { name: 'Move column To do' }))
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handle.x + handle.width / 2 + 10, handle.y + handle.height / 2, { steps: 3 })
+  await expect(page.getByTestId('column-drag-overlay')).toBeVisible()
+  await expect(page.getByTestId('drag-overlay')).toHaveCount(0)
+  await page.mouse.up()
+  await expect.poll(() => columnOrder(page)).toEqual(['To do', 'In progress', 'Done'])
+  expect(await cardTitles(page, 'To do')).toEqual(['Two', 'Three'])
 })

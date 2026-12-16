@@ -1,7 +1,7 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { describe, expect, it } from 'vitest'
 import type { Card } from './moves'
-import { applyMove, cardsInColumn, dropPlan, moveOver, toLists } from './moves'
+import { applyMove, cardsInColumn, dropPlan, moveOver, planColumnMove, toLists } from './moves'
 
 const card = (id: string, column_id: string, position: number): Card => ({
   id,
@@ -114,5 +114,23 @@ describe('live reordering', () => {
 
   it('dropPlan returns null for a card missing from the draft', () => {
     expect(dropPlan(board, lists, 'zzz')).toBeNull()
+  })
+})
+
+describe('planColumnMove', () => {
+  const cols = [
+    { id: 'x', name: 'X', position: 1 },
+    { id: 'y', name: 'Y', position: 2 },
+    { id: 'z', name: 'Z', position: 3 },
+  ]
+
+  it('moves a column to the over column index', () => {
+    expect(planColumnMove(cols, 'x', 'z')).toBe(4)
+    expect(planColumnMove(cols, 'z', 'x')).toBe(0)
+    expect(planColumnMove(cols, 'x', 'y')).toBe(2.5)
+  })
+
+  it('returns null when the index does not change', () => {
+    expect(planColumnMove(cols, 'y', 'y')).toBeNull()
   })
 })
