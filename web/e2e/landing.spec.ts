@@ -39,5 +39,7 @@ test('the four demo gates share one row on desktop', async ({ page }) => {
     expect(Math.abs(b.y - first!.y)).toBeLessThanOrEqual(2)
     expect(Math.abs(b.width - first!.width)).toBeLessThanOrEqual(2)
   }
-  await expect(page.getByRole('heading')).toHaveCount(1)
+  // The product mark is not a heading: exactly one heading is named Team Kanban, and it is the only h1.
+  await expect(page.getByRole('heading', { name: 'Team Kanban', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
 })

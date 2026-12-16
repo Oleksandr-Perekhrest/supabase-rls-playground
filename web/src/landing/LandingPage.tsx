@@ -4,7 +4,6 @@ import { useAuth } from '../auth/useAuth'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { startDemoSession } from '../demo/session'
 import { DEMO_USERS, type DemoUserKey } from '../demo/users'
-import { signLabelClass } from '../ui/styles'
 import { useDemoPublicBoardId } from '../public/api'
 import { GATES } from './gates'
 
@@ -49,7 +48,7 @@ export function LandingPage() {
           <p className="max-w-2xl text-lg text-muted">A team Kanban board that demonstrates Supabase Row Level Security.</p>
         </section>
         <section aria-label="Demo logins" className="space-y-3">
-          <p className={signLabelClass}>Choose your gate. No sign-up.</p>
+          <h2 className="font-sign text-3xl font-bold uppercase tracking-wide">Choose your gate. No sign-up.</h2>
           <ul className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-4">
             {DEMO_USERS.map((u) => {
               const g = GATES[u.key]
@@ -86,7 +85,7 @@ export function LandingPage() {
           <a className={linkClass} href={REPO}>View the code on GitHub</a>
         </nav>
         <section aria-label="What you'll see" className="space-y-3 border-t border-line pt-6">
-          <p className={signLabelClass}>What you&apos;ll see</p>
+          <h2 className="font-sign text-3xl font-bold uppercase tracking-wide">What you&apos;ll see</h2>
           <ul className="grid gap-4 md:grid-cols-3">
             {seen.map((s) => (
               <li key={s.text} className="text-sm">
