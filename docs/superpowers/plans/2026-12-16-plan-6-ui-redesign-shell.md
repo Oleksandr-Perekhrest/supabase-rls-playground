@@ -15,12 +15,13 @@
 - All UI text, code, comments and commits in English.
 - Free tiers only; no new hosted services. No `service_role` anywhere in `web/src` (CI greps for it).
 - Authorization stays in Postgres. Role-based hiding stays a convenience. "Try forbidden actions" keeps sending real requests.
-- **Keep these accessible names and selectors working** (e2e depends on them): `Log in as Alice (owner)` / `Bob (member)` / `Victor (viewer)` / `Eve (outsider)`; heading `Team Kanban` and the text `A team Kanban board that demonstrates Supabase Row Level Security.` on `/`; button whose name starts with `Account` (and contains `Account: <display name>`), menu items `Edit display name`, `Show RLS panel`, `Hide RLS panel`, `Log out`; `Board menu`, `Column menu` buttons with menu items `Rename board`, `Make board public`/`Make board private`, `Delete board`, `Rename column`, `Delete column`; dialogs named `Delete board`, `Delete column`, `Confirm delete team`, and the card dialog named by the card title; buttons `Save`, `Cancel`, `Close`, `Delete card`, `Confirm delete`, `Comment`, `Add card`, `Add column`, `Add`, `Create`, `Create team`, `New board`, `Leave team`, `Delete team`, `Rename team`; labels `Card title`, `Column name`, `Board name`, `Team name`, `Display name`, `Title`, `Description`, `Add a comment`, `Public link`, `Try forbidden actions`; regions named by column name, `Comments`, `Attachments`; `aside` named `RLS demo panel`; `role="status"` named `Last attempt`; `complementary` named `Activity` (absent on the public board for logged-out visitors); `data-testid="card"` on each card button (and on nothing else); a card button's inner text is the title plus the assignee name only when assigned.
+- **Keep these accessible names and selectors working** (e2e depends on them): `Log in as Alice (owner)` / `Bob (member)` / `Victor (viewer)` / `Eve (outsider)`; heading `Team Kanban` and the text `A team Kanban board that demonstrates Supabase Row Level Security.` on `/`; button whose name starts with `Account` (and contains `Account: <display name>`), menu items `Edit display name`, `Show RLS panel`, `Hide RLS panel`, `Log out`; `Board menu`, `Column menu` buttons with menu items `Rename board`, `Make board public`/`Make board private`, `Delete board`, `Rename column`, `Delete column`; dialogs named `Delete board`, `Delete column`, `Confirm delete team`, and the card dialog named by the card title; buttons `Save`, `Cancel`, `Close`, `Delete card`, `Confirm delete`, `Comment`, `Add card`, `Add column`, `Add`, `Create`, `Create team`, `New board`, `Leave team`, `Delete team`, `Rename team`; labels `Card title`, `Column name`, `Board name`, `Team name`, `Display name`, `Title`, `Description`, `Add a comment`, `Public link`, `Try forbidden actions`; regions named by column name, `Comments`, `Attachments`; `aside` named `RLS demo panel`; `role="status"` named `Last attempt`; `complementary` named `Activity` (absent on the public board for logged-out visitors); `data-testid="card"` on each card button (and on nothing else); a card button's inner text is the title plus the assignee name only when assigned. Also kept: headings `Your teams`, `Members`, `Team settings: <name>`, `Log in`; texts `Board not found, or you do not have access.`, `This board is not public, or it does not exist.`, `GitHub login is not configured here`, `Public board — read-only view. Anyone with this link can see it.`; labels `Email`, `Password`, `Invite role`, `Invite link`, `Role for <name>`, `Assignee`, `Column`, `Attach file`, `Edit comment`; buttons `Create account`, `Continue with GitHub`, `Create invite`, `Revoke`, `Join team`, `Save comment`, `Edit`, `Delete`; link `Settings`. Product marks (landing and sign bar) are not headings: `/` has exactly one heading named `Team Kanban`. Pages keep rendering their own `<main>`; layouts never add a second one.
 - **The Last attempt status keeps the existing texts** from `OUTCOME_TEXT` and `GUARDS[*].title` in `web/src/demo/explain.ts` (e2e matches them); the new departures headline is added above them.
 - Palette, pinned by the owner (spec §7.1). Dark: ground `#0B132B`, surface `#1C2541`, column header/borders `#3A506B` (header text `#F4D6B0`), text `#F4D6B0` / `#F3ECE2` on cards, muted `#9FB0C8`, accent `#D97706` (small text on dark `#F0A040`), live `#5BC0DE`, allowed `#4FD19A`, rejected `#FF6B5F`. Light: ground `#F7F5F0`, surface `#FFFFFF`, column header/borders `#CBD5E1` (header text `#475569`), text `#0B132B`, muted `#475569`, accent `#B45309`, live non-text `#0284C7`, live text `#0369A1`, allowed `#047857`, rejected `#B91C1C`. Sign bar `#0B132B` in both themes, with dark-theme text colours. Filtered uses the accent.
 - WCAG 2.2 AA in both themes: 4.5:1 body text, 3:1 large text and UI boundaries; `prefers-reduced-motion` disables all motion.
 - Square signage corners (no large radii); condensed signage voice (Barlow Condensed 500–700) for route, column headers, status words, counts, times; reading voice (Source Sans 3 400–700) for everything else; system monospace only for policy names and SQL.
 - Demo board ids change at every reset: never hard-code ids.
+- Unit-tested modules (`theme.ts`, `tokens.ts`, `gates.ts`, `cannot.ts`, `headline.ts`, `departures.ts`, `CardFace.tsx`, `DepartureRow.tsx`) must not import `lib/supabase.ts` or `demo/session.ts` (directly or transitively) and must not touch `window`/`document` at module scope: Vitest runs in the node environment.
 - Node ≥ 24. Run web commands from `web/`. E2E and integration need the local stack (`supabase start`, `../scripts/functions-env.sh`, `../scripts/local-env.sh`), as in CI.
 
 ## Review Focus
@@ -28,7 +29,7 @@
 - **Demo world reset while a tab is open / non-demo user at `/demo`**: `/demo` must fall back to `/teams`, never spin or crash. Test in Task 4 (e2e: a regular user visiting `/demo` lands on `/teams`; pgTAP: function returns null for a non-demo user).
 - **Escape inside a stacked confirm**: Escape in the Delete card confirm closes only the confirm and leaves the card dialog open with focus inside it. Test in Task 8.
 - **Theme resolution order**: stored choice beats system preference; no stored choice follows `prefers-color-scheme`; an invalid stored value is ignored. Test in Task 1 (unit) and Task 3 (e2e persistence across reload).
-- **Long names**: a 120-character card title or board name must not widen a column or push the sign bar's identity chip off-screen (truncate with the full text in `title`). Test in Task 7 (card) and Task 3 (board name in route).
+- **Long names**: a 120-character card title or an 80-character board name (the `boards.name` check limit) must not widen a column or push the sign bar's identity chip off-screen (truncate with the full text in `title`). Test in Task 7 (card) and Task 3 (board name in route).
 - **Keyboard focus visibility** on the dark ground and on the dark sign bar in the light theme: a focused card and a focused sign-bar control show a visible outline. Test in Task 12 (e2e computed `outline-style` not `none`).
 
 ---
@@ -45,12 +46,12 @@
 **Interfaces:**
 - Produces:
   - `type ThemeName = 'light' | 'dark'`
-  - `TOKENS: Record<ThemeName, Record<TokenName, string>>` where `TokenName` is `'ground' | 'signbar' | 'surface' | 'column' | 'columnHead' | 'columnHeadText' | 'line' | 'ink' | 'inkCard' | 'muted' | 'accent' | 'accentText' | 'onAccent' | 'live' | 'liveText' | 'allowed' | 'filtered' | 'rejected' | 'guard' | 'focus'`
+  - `TOKENS: Record<ThemeName, Record<TokenName, string>>` where `TokenName` is `'ground' | 'signbar' | 'surface' | 'column' | 'columnHead' | 'columnHeadText' | 'line' | 'control' | 'ink' | 'inkCard' | 'muted' | 'accent' | 'accentText' | 'onAccent' | 'live' | 'liveText' | 'allowed' | 'filtered' | 'rejected' | 'onRejected' | 'guard' | 'focus'`. `line` is decorative (pinned `#3A506B` dark / `#CBD5E1` light, not contrast-tested); `control` is the border of anything that identifies a control (inputs, selects, switch track, secondary buttons) and must reach 3:1; `onRejected` is text on a `rejected` fill.
   - `SIGNBAR: { bg, ink, muted, accent, accentText, line }` (same in both themes)
   - `CONTRAST_PAIRS: { theme: ThemeName | 'signbar'; fg: TokenName | keyof typeof SIGNBAR; bg: ...; min: 4.5 | 3 }[]`
   - `contrastRatio(a: string, b: string): number` (WCAG relative luminance formula)
   - `THEME_KEY = 'theme'` (localStorage), `resolveTheme(stored: string | null, prefersDark: boolean): ThemeName`, `useTheme(): [ThemeName, (t: ThemeName) => void]` (writes localStorage and `document.documentElement.dataset.theme`)
-  - Tailwind utilities from `@theme`: colours `ground signbar surface column column-head column-head-ink line ink ink-card muted accent accent-ink on-accent live live-ink allowed filtered rejected guard focus` (as `bg-*`, `text-*`, `border-*`, `outline-*`), plus `signbar-ink signbar-muted signbar-accent signbar-accent-ink signbar-line`; fonts `font-sign`, `font-body`, `font-mono`.
+  - Tailwind utilities from `@theme`: colours `ground signbar surface column column-head column-head-ink line control ink ink-card muted accent accent-ink on-accent live live-ink allowed filtered rejected on-rejected guard focus` (as `bg-*`, `text-*`, `border-*`, `outline-*`), plus `signbar-ink signbar-muted signbar-accent signbar-accent-ink signbar-line`; fonts `font-sign`, `font-body`, `font-mono`.
 
 - [ ] **Step 1: Record the direction contract (Impeccable, before any UI code)**
 
@@ -68,10 +69,10 @@ Also record mode `operate` and the owner-pinned palette. Never copy any of it in
 `tokens.test.ts`:
 - `it('every listed pair meets its contrast minimum')`: for each `CONTRAST_PAIRS` entry, `contrastRatio(fg, bg) >= min`.
 - `it('pins the owner palette')`: `TOKENS.dark.ground === '#0B132B'`, `TOKENS.dark.surface === '#1C2541'`, `TOKENS.dark.accent === '#D97706'`, `TOKENS.dark.live === '#5BC0DE'`, `TOKENS.light.ground === '#F7F5F0'`, `TOKENS.light.accent === '#B45309'`, `TOKENS.light.live === '#0284C7'`, `TOKENS.light.liveText === '#0369A1'`, `SIGNBAR.bg === '#0B132B'`.
-- `it('index.css defines the same values')`: read `src/index.css` with `node:fs`, parse the `[data-theme='dark']` and `[data-theme='light']` blocks (`--<kebab-token>: #xxxxxx;`), and assert every `TOKENS` entry appears with the same value (case-insensitive).
+- `it('index.css defines the same values')`: import it with `import css from '../index.css?raw'` (typed by `vite/client`; `node:fs` fails typecheck because the app tsconfig has no Node types), parse the `[data-theme='dark']` and `[data-theme='light']` blocks (`--<kebab-token>: #xxxxxx;`), and assert every `TOKENS` entry appears with the same value (case-insensitive).
 - `it('contrastRatio matches known values')`: `contrastRatio('#000000', '#FFFFFF') ≈ 21`, `contrastRatio('#0284C7', '#FFFFFF')` rounds to `4.1`.
 
-`CONTRAST_PAIRS` must include at least: ink/ground, ink/surface, inkCard/surface, muted/surface, muted/ground, columnHeadText/columnHead, accentText/ground, accentText/surface, liveText/surface, liveText/ground, allowed/surface, filtered/surface, rejected/surface, guard/surface, onAccent/accent (all 4.5), line/surface and live/surface and focus/ground (3), for both themes, plus signbar ink/accentText/muted on signbar bg (4.5).
+`CONTRAST_PAIRS` must include at least: ink/ground, ink/surface, inkCard/surface, muted/surface, muted/ground, columnHeadText/columnHead, accentText/ground, accentText/surface, liveText/surface, liveText/ground, allowed/surface, filtered/surface, rejected/surface, guard/surface, onAccent/accent, onRejected/rejected, accentText/column, muted/column, ink/column (all 4.5), control/surface, control/ground, live/surface, focus/ground, focus/surface, focus/column (3), for both themes, plus signbar ink/accentText/muted on signbar bg (4.5) and focus on signbar bg (3). Count badges and other small accent labels on `columnHead` are accent **fills** with `onAccent` text (accent text on the header tab fails: 3.38 light, 3.86 dark). Note light `accentText` on `column` `#EDEAE3` is 4.18: lighten the column tint (or darken nothing pinned) until it passes.
 
 `theme.test.ts`:
 - `resolveTheme('dark', false) === 'dark'`, `resolveTheme('light', true) === 'light'`, `resolveTheme(null, true) === 'dark'`, `resolveTheme(null, false) === 'light'`, `resolveTheme('purple', true) === 'dark'`.
@@ -83,8 +84,9 @@ Expected: FAIL (modules not found).
 
 - [ ] **Step 4: Implement**
 
+- Add `.impeccable/decision-payload.json` to the root `.gitignore` (Impeccable's `mocks/`, `questions/`, `review/` already ignore themselves).
 - Install fonts: `npm i @fontsource/barlow-condensed @fontsource/source-sans-3`; import weights 500/600/700 and 400/600/700 in `main.tsx`.
-- `tokens.ts` with the values from Global Constraints. Tints the spec leaves open (sketch values): dark `column #141D38`, `line #2B3A55`, `guard` and `focus` your choice within the palette; light `column #EDEAE3`, `line #CBD5E1`. `onAccent` is the text colour on accent fills (dark `#0B132B`, light `#FFFFFF`). Adjust any non-pinned tint until every pair passes.
+- `tokens.ts` with the values from Global Constraints. Tints the spec leaves open (sketch values): dark `column #141D38`, `line #2B3A55`, `guard` and `focus` your choice within the palette; light `column` a warm tint lighter than `#EDEAE3` so accent text passes, `line #CBD5E1`; `control` dark and light are new tints in the slate family that reach 3:1 (pinned `#3A506B` is only 1.83:1 on `#1C2541`, `#CBD5E1` 1.48:1 on white). `onAccent` is the text colour on accent fills (dark `#0B132B`, light `#FFFFFF`). Adjust any non-pinned tint until every pair passes.
 - `index.css`: `@import "tailwindcss";`, then the two `[data-theme=…]` blocks of CSS variables, `@theme inline { --color-ground: var(--ground); … --font-sign: 'Barlow Condensed', …; --font-body: 'Source Sans 3', …; --font-mono: ui-monospace, … }`, base styles (`body` uses `bg-ground text-ink font-body`), a global `:focus-visible` outline using `--focus`, and `@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }`.
 - `index.html`: an inline `<script>` in `<head>` that sets `document.documentElement.dataset.theme` from `localStorage.theme` or `matchMedia('(prefers-color-scheme: dark)')`, so there is no flash before React loads. Keep the logic identical to `resolveTheme`.
 - `theme.ts`: `useTheme` via `useSyncExternalStore` (same pattern as `src/demo/prefs.ts`).
@@ -97,7 +99,7 @@ Expected: all PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add web/package.json web/package-lock.json web/src/theme web/src/index.css web/index.html web/src/main.tsx .impeccable/surfaces
+git add .gitignore web/package.json web/package-lock.json web/src/theme web/src/index.css web/index.html web/src/main.tsx .impeccable/surfaces
 git commit -m "feat(web): theme tokens, fonts and light/dark themes"
 ```
 (Use the path `surface-brief write` actually created if it is not `.impeccable/surfaces`.)
@@ -109,17 +111,19 @@ git commit -m "feat(web): theme tokens, fonts and light/dark themes"
 **Files:**
 - Modify: `web/package.json`, `web/package-lock.json` (add `@radix-ui/react-dropdown-menu`)
 - Create: `web/src/ui/styles.ts`, `web/src/ui/Modal.tsx`, `web/src/ui/ConfirmDialog.tsx`, `web/src/ui/Menu.tsx`, `web/src/ui/Switch.tsx`
-- Test: `web/src/ui/styles.test.ts`, `web/e2e/ui-primitives.spec.ts` (via Task 4's shell and Task 7/8 usage; see Step 1)
+- Test: `web/src/ui/styles.test.ts` (behaviour is covered by e2e in Tasks 3, 7 and 8)
 
 **Interfaces:**
 - Consumes: Task 1 Tailwind utilities.
 - Produces:
   - `buttonClass(variant: 'primary' | 'secondary' | 'danger' | 'ghost', size?: 'sm' | 'md'): string`, `fieldClass: string`, `labelClass: string`, `signLabelClass: string` (condensed uppercase label)
-  - `Modal(props: { label: string; open: boolean; onClose: () => void; children: ReactNode; variant?: 'center' | 'sheet'; className?: string }): JSX.Element` — native `<dialog aria-label={label}>`, `showModal()` when `open` turns true, `close()` when false; `cancel` event → `onClose()` (prevent default so React state stays the source of truth); a click whose target is the `<dialog>` element itself (the backdrop area) → `onClose()`; on close, focus returns to `document.activeElement` captured at open. `variant="sheet"` docks to the right edge, full height, 380 px max width. Open/close motion: fade plus a short slide (≤ 200 ms), none under reduced motion.
+  - `Modal(props: { label: string; open: boolean; onClose: () => void; children: ReactNode; variant?: 'center' | 'sheet'; className?: string }): JSX.Element` — native `<dialog aria-label={label}>`, `showModal()` when `open` turns true, `close()` when false; `cancel` event → `onClose()` (prevent default so React state stays the source of truth); a click whose target is the `<dialog>` element itself (the backdrop area) → `onClose()`; on close, focus returns to `document.activeElement` captured at open. Implementation rules (required for stacked dialogs and the e2e): open with `if (!el.open) el.showModal()` (StrictMode double effects); every `cancel`/`close`/`click` handler returns early when `e.target !== e.currentTarget`, because React 19 propagates these events through the React tree and a nested `ConfirmDialog` would otherwise also close its parent; also listen for `close` and call `onClose()` if the browser closed it natively (Chrome may make `cancel` non-cancelable); because callers close by **unmounting**, `close()` and the focus restore run in the effect cleanup as well as when `open` turns false. `variant="sheet"` docks to the right edge, full height, 380 px max width. Open/close motion: fade plus a short slide (≤ 200 ms), none under reduced motion.
   - `ConfirmDialog(props: { label: string; message: ReactNode; confirmLabel: string; onConfirm: () => void; onCancel: () => void; pending?: boolean; error?: unknown }): JSX.Element` — a `Modal` (always open while mounted) with the message, `<ErrorBanner>`, a danger button `confirmLabel` and a secondary `Cancel`, with the danger button separated by space (spec §7.4). Initial focus on `Cancel`.
-  - `Menu(props: { label: string; trigger?: ReactNode; children: ReactNode; align?: 'start' | 'end' })` — Radix `DropdownMenu.Root/Trigger/Portal/Content`; trigger is a button with `aria-label={label}` (default content `…`).
+  - `Menu(props: { label?: string; trigger?: ReactNode; children: ReactNode; align?: 'start' | 'end'; portal?: boolean })` — Radix `DropdownMenu.Root modal={false}` (no `hideOthers`/`aria-hidden` on `#root`) with `Trigger`, optional `Portal` (default `true`; `portal={false}` renders the content inside the trigger's parent so `region.getByRole('menuitem')` finds it) and `Content`. The trigger button gets `aria-label={label}` only when `label` is given; menus with a text trigger (Account) pass no label so the accessible name stays the visible text. Default trigger content `…`.
+  - `MenuItem` items that open a `Modal` call `e.preventDefault()` in the content's `onCloseAutoFocus` (exposed as `Menu` prop `restoreFocus?: boolean`, default `true`) so Radix doesn't steal focus from the new dialog.
   - `MenuItem(props: { onSelect: () => void; danger?: boolean; children: ReactNode })`, `MenuSeparator()`.
-  - `Switch(props: { label: string; checked: boolean; onChange: (on: boolean) => void; description?: string })` — an `<input type="checkbox" role="switch">` inside a `<label>` so `getByLabel(label).check()` keeps working; visual track/knob in accent.
+  - `Switch(props: { label: string; checked: boolean; onChange: (on: boolean) => void; description?: string })` — an `<input type="checkbox" role="switch">` inside a `<label>` containing only the label text, so `getByLabel(label).check()` keeps working; the description sits outside the label and is linked with `aria-describedby`; track border `control`, checked fill accent.
+  - Danger buttons use a `rejected` fill with `onRejected` text.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -151,7 +155,7 @@ git commit -m "feat(web): UI primitives (modal, confirm, menu, switch, button an
 
 **Files:**
 - Create: `web/src/shell/SignBar.tsx`, `web/src/shell/RouteTrail.tsx`, `web/src/shell/useCurrentRoute.ts`, `web/src/shell/IdentityChip.tsx`, `web/src/shell/DemoSwitcher.tsx`, `web/src/shell/ThemeToggle.tsx`, `web/src/shell/AccountMenu.tsx`, `web/src/shell/Rail.tsx`, `web/src/shell/NotFoundPage.tsx`
-- Modify: `web/src/auth/AppLayout.tsx`, `web/src/App.tsx` (not-found route), `web/src/demo/useCurrentTeamId.ts` (reuse `useCurrentRoute`)
+- Modify: `web/src/auth/AppLayout.tsx`, `web/src/App.tsx` (not-found route), `web/src/demo/useCurrentTeamId.ts` (reuse `useCurrentRoute`), `web/src/boards/BoardPage.tsx` (remove its `ActivityFeed`; the rail renders it)
 - Delete: `web/src/auth/ProfileMenu.tsx` (replaced by `AccountMenu`)
 - Test: `web/e2e/shell.spec.ts`
 
@@ -164,7 +168,7 @@ git commit -m "feat(web): UI primitives (modal, confirm, menu, switch, button an
   - `IdentityChip()`: accent block with the initial, display name and the role in the current team uppercase (e.g. `BOB · MEMBER`; `NOT A MEMBER` when the role is null on a team page; no role outside a team).
   - `DemoSwitcher()`: `Menu` labelled `Switch demo user` listing the other three of `DEMO_USERS` as `Alice (owner)` etc.; selecting one calls `startDemoSession(key)`; failure shows `ErrorBanner` text in a small popover/inline line.
   - `ThemeToggle()`: button labelled `Switch to dark theme` / `Switch to light theme`.
-  - `AccountMenu()`: trigger button text `Account: <display name>` (same accessible name rule as today), items `Edit display name` (opens a `Modal` labelled `Edit display name` with the `Display name` field, `Save`, `Cancel`), `Show RLS panel`/`Hide RLS panel` (regular users), separator, `Log out` (`signOut({ scope: 'local' })`).
+  - `AccountMenu()`: a `Menu` with no `label` and a text trigger `Account: <display name>` (same accessible name rule as today), items `Edit display name` (opens a `Modal` labelled `Edit display name` with the `Display name` field, `Save`, `Cancel`), `Show RLS panel`/`Hide RLS panel` (regular users), separator, `Log out` (`signOut({ scope: 'local' })`).
   - `Rail(props: { panel: boolean; boardId: string | null; teamId: string | null })`: 380 px column, `bg-surface`; renders `<RlsPanel/>` when `panel`, and `<ActivityFeed boardId teamId/>` when `boardId && teamId`; renders nothing when both are absent.
   - `AppLayout`: `SignBar` on top; below it a grid of `main` (min-width 0, own scrolling) and `Rail` (`panel = isDemoUser(user) || pinned`, ids from `useCurrentRoute`). The board page no longer renders `ActivityFeed` itself (Task 7 removes it there; until then keep exactly one `Activity` landmark by removing it from `BoardPage` in this task).
   - `NotFoundPage()`: sign-bar-styled page with heading `Not found`, text, and links `Go to the landing page` (and `Open my teams` when signed in). Replaces `Placeholder` in `App.tsx`.
@@ -172,10 +176,10 @@ git commit -m "feat(web): UI primitives (modal, confirm, menu, switch, button an
 - [ ] **Step 1: Write the failing e2e** `shell.spec.ts`:
   - `demo user switches identity from the sign bar`: `demoLogin(page, 'Bob (member)')`; click `Switch demo user`, menu item `Victor (viewer)`; expect the `Account: Victor` button.
   - `route trail links back to the team`: as Bob on the board, `getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Acme Demo Team' })` click → URL `/teams/<uuid>`, heading `Acme Demo Team`.
-  - `theme toggle persists`: on `/`… (signed in as a regular user on `/teams`) click `Switch to dark theme` → `html[data-theme="dark"]`; reload → still dark; click `Switch to light theme` → light.
+  - `theme toggle persists`: signed in as a regular user on `/teams`, click `Switch to dark theme` → `html[data-theme="dark"]`; reload → still dark; click `Switch to light theme` → light.
   - `no stored theme follows the system`: new context with `colorScheme: 'dark'` → `html[data-theme="dark"]`.
   - `unknown route shows a way back`: `page.goto('/nope')` → heading `Not found`, link `Go to the landing page` navigates to `/`.
-  - `a long board name does not push the identity chip off-screen`: regular user creates a team and a board named with 120 `x` characters; on the board, the `Account` button's bounding box right edge ≤ viewport width.
+  - `a long board name does not push the identity chip off-screen`: regular user creates a team and a board named with 80 `x` characters (the `boards.name` limit); on the board, the `Account` button's bounding box right edge ≤ viewport width.
 
 - [ ] **Step 2: Run to see failures**
 
@@ -186,13 +190,13 @@ Expected: FAIL.
 
 - [ ] **Step 4: Run the shell spec and every spec that touches the header**
 
-Run: `npx playwright test e2e/shell.spec.ts e2e/auth.spec.ts e2e/landing.spec.ts e2e/demo-tabs.spec.ts e2e/forbidden.spec.ts e2e/realtime.spec.ts`
-Expected: PASS.
+Run: `npm run test:e2e`
+Expected: PASS (the shell touches every signed-in page).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add web/src/shell web/src/auth web/src/App.tsx web/src/demo/useCurrentTeamId.ts web/e2e
+git add web/src/shell web/src/auth web/src/App.tsx web/src/demo/useCurrentTeamId.ts web/src/boards/BoardPage.tsx web/e2e
 git commit -m "feat(web): app shell with route trail, identity switcher, theme toggle and rail"
 ```
 
@@ -216,7 +220,7 @@ git commit -m "feat(web): app shell with route trail, identity switcher, theme t
   - The sign bar product mark links to `/demo` for demo users; `shell.spec`'s switch test additionally expects heading `Product Launch`.
   - `demoLogin(page, who)` in `e2e/demo.ts` now expects `/\/boards\/[0-9a-f-]{36}$/`.
 
-- [ ] **Step 1: Write the failing pgTAP test** `150-demo-home-board.test.sql` (pattern of `120-demo-experience.test.sql`: clear demo rows, create users, `private.seed_demo_data()`):
+- [ ] **Step 1: Write the failing pgTAP test** `150-demo-home-board.test.sql`, following `120-demo-experience.test.sql`: use the already-seeded demo world (do not clear or reseed it), and act as a demo user by setting `request.jwt.claims` from `profiles.demo_key` the way that file does (`tests.authenticate_as` only knows `@test.local` users); use `tests.create_user('carol')` + `tests.authenticate_as('carol')` only for the regular user. The seeded boards share one `created_at`, so the `is_public`-first ordering is what makes the result deterministic. Assertions:
   - `is(demo_home_board_id(), tests.id_of('boards','Product Launch'))` as alice, bob and victor;
   - `is(demo_home_board_id(), tests.id_of('boards','Ideas'))` as eve;
   - `is(demo_home_board_id(), null)` as a regular user `carol`;
@@ -243,13 +247,13 @@ Expected: all PASS.
 
 - [ ] **Step 7: Run e2e for demo flows**
 
-Run: `npx playwright test e2e/demo-home.spec.ts e2e/landing.spec.ts e2e/demo-tabs.spec.ts e2e/forbidden.spec.ts e2e/shell.spec.ts`
+Run: `npm run test:e2e`
 Expected: PASS. `landing.spec` and `demo-tabs.spec` find the team links (`Acme Demo Team`, `Eve's Side Project`) in Task 3's route trail on the board page, so they need no change; if one still fails, fix the flow, not the assertion.
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add supabase/migrations/20261216000100_demo_home_board.sql supabase/tests/database/150-demo-home-board.test.sql web/src/lib/database.types.ts web/src/demo web/src/App.tsx web/e2e
+git add supabase/migrations/20261216000100_demo_home_board.sql supabase/tests/database/150-demo-home-board.test.sql web/src/lib/database.types.ts web/src/demo web/src/App.tsx web/src/shell/SignBar.tsx web/e2e
 git commit -m "feat: demo logins land on the user's demo board"
 ```
 
@@ -269,9 +273,10 @@ git commit -m "feat: demo logins land on the user's demo board"
   - `CANNOT_GROUPS: { id: string; actions: Action[]; phrase: string; ownPhrase?: string }[]` and `cannotPhrases(role: Role | null, opts: { demoTeam: boolean }): string[]`:
     - role null → `["You're not in this team: you see only its public boards."]`;
     - otherwise, for each group in order: if every action is `no` for the role → `phrase`; else if every action is `no` or `own` and at least one is `own` → `ownPhrase` (skip if undefined); else skip;
-    - when `opts.demoTeam && role === 'owner'`, append the demo-guard locks: `change team membership`, `manage invites`, `delete boards`, `change board visibility` (README "Rules that are not RLS").
+    - collapse: when every action of the board-content groups (`board.create board.rename board.delete board.publish column.create column.edit column.delete card.create card.edit card.move card.delete comment.edit comment.delete attachment.delete`) is `no`, those groups are replaced by the single phrase `change anything on the board`, placed where the first of them would be (viewer → `['manage the team', 'change anything on the board', 'comment', 'upload files']`, matching spec §8.6);
+    - when `opts.demoTeam && role === 'owner'`, append the demo-guard locks: `delete the team`, `change team membership`, `manage invites`, `delete boards`, `change board visibility` (README "Rules that are not RLS").
     - Groups (in order): manage the team (`team.rename team.delete members.manage members.remove invites.manage invites.revoke`) → `manage the team`; boards structure (`board.create board.rename`) → `create or rename boards`; board admin (`board.delete board.publish`) → `delete boards or make them public`; columns (`column.create column.edit`) → `add or rename columns`; `column.delete` → `delete columns`; cards (`card.create card.edit card.move`) → `create, edit or move cards`; `card.delete` → `delete cards` / own `delete others' cards`; `comment.create` → `comment`; `comment.edit` → `edit comments` / own `edit others' comments`; `comment.delete` → `delete comments` / own `delete others' comments`; `attachment.upload` → `upload files`; `attachment.delete` → `delete files` / own `delete others' files`.
-- RLS panel layout (top to bottom, spec §8.6): `Switch` "Try forbidden actions" with its description; the `role="status"` "Last attempt" block: condensed headline (`attemptHeadline`, coloured by tone), action label in condensed uppercase, then the existing texts (OUTCOME_TEXT or guard title + description, message, the "On a regular team…" line, policy name in `font-mono live-ink`, comment) with `using`/`with check` inside a `<details>` "Show SQL" (collapsed); before any attempt, the empty state `Turn on Try forbidden actions, then try something your role can't do, like deleting someone else's card.`; then `As <Name> (<role>) you cannot` with `cannotPhrases` joined by ` · ` (or `Nothing is locked for your role here.` when empty) and a `<details>` "Show all permissions" containing today's table; the "Signed in as" and "Role in this team" lines are removed (the sign bar shows them). `aria-label="RLS demo panel"` stays on the `aside`.
+- RLS panel layout (top to bottom, spec §8.6): `Switch` "Try forbidden actions" with its description; the `role="status"` "Last attempt" block: condensed headline (`attemptHeadline`, coloured by tone), action label in condensed uppercase, then the existing texts (OUTCOME_TEXT or guard title + description, message, the "On a regular team…" line, policy name in `font-mono live-ink`, comment) with `using`/`with check` inside a `<details>` "Show SQL" (collapsed); before any attempt, the empty state `Turn on Try forbidden actions, then try something your role can't do, like deleting someone else's card.`; then, only when a team is in context (`teamId !== null`, as the table is today), `As <Name> (<role>) you cannot` with `cannotPhrases` joined by ` · ` (or `Nothing is locked for your role here.` when empty) and a `<details>` "Show all permissions" containing today's table; the "Signed in as" and "Role in this team" lines are removed (the sign bar shows them). `aria-label="RLS demo panel"` stays on the `aside`.
 - Flip motion: when `attempt.at` changes, the headline gets a CSS keyframe class (vertical flip-in per character group, < 400 ms); none under reduced motion.
 
 - [ ] **Step 1: Write the failing unit tests**
@@ -280,7 +285,8 @@ git commit -m "feat: demo logins land on the user's demo board"
     - `it('never claims a role cannot do something it can')`: for each role in `['owner','member','viewer']`, every action in every shown group is not `yes` in `capabilityRows(role)`.
     - `it('covers every forbidden action')`: for each role, every row with `allowed !== 'yes'` belongs to a group whose phrase or ownPhrase is in `cannotPhrases(role, { demoTeam: false })`.
     - `member` exact list: `['manage the team', 'delete boards or make them public', 'delete columns', "delete others' cards", "edit others' comments", "delete others' comments", "delete others' files"]` (adjust only if `permissions.ts` says otherwise; the two contract tests above are the authority, and the exact list must then be updated to match).
-    - outsider (null) returns the single sentence; demo owner list ends with the four guard locks.
+    - `viewer` exact list: `['manage the team', 'change anything on the board', 'comment', 'upload files']` (the contract tests treat collapsed groups as covering their actions).
+    - outsider (null) returns the single sentence; demo owner list ends with the five guard locks.
 
 - [ ] **Step 2: Run to see them fail**
 
@@ -289,7 +295,7 @@ Expected: FAIL (modules not found).
 
 - [ ] **Step 3: Implement** `headline.ts`, `cannot.ts` and the new `RlsPanel` markup.
 
-- [ ] **Step 4: Add e2e assertions** to `forbidden.spec.ts`: after the existing filtered attempt, `panel` contains `FILTERED · 0 ROWS`; after the viewer's rejected insert, `panel` contains `REJECTED · 42501`; and new test `last attempt is visible without scrolling at 1440×900`: `page.setViewportSize({ width: 1440, height: 900 })`, demo Bob on Product Launch, `Try forbidden actions` checked, open a card created by someone else, `Delete card` → `Confirm delete`, close; the `Last attempt` status bounding box bottom ≤ 900 and top ≥ 0 without scrolling.
+- [ ] **Step 4: Add e2e assertions** to `forbidden.spec.ts`: after the existing filtered attempt, `panel` contains `FILTERED · 0 ROWS`; after the viewer's rejected insert, `panel` contains `REJECTED · 42501`; and new test `last attempt is visible without scrolling at 1440×900`: `page.setViewportSize({ width: 1440, height: 900 })`, demo Alice (second context) creates a card `Alice's <suffix>` on Product Launch; demo Bob, `Try forbidden actions` checked, opens it, `Delete card` → `Confirm delete` (RLS filters it: Bob is not the creator), close; the `Last attempt` status bounding box bottom ≤ 900 and top ≥ 0 without scrolling.
 
 - [ ] **Step 5: Run**
 
@@ -308,9 +314,9 @@ git commit -m "feat(web): RLS panel as a departures line with a per-role 'you ca
 ### Task 6: Activity feed redesign (departures rows, bounded, LIVE row)
 
 **Files:**
-- Create: `web/src/boards/departures.ts`, `web/src/boards/ActivityRow.tsx`
-- Modify: `web/src/boards/ActivityFeed.tsx`, `web/vitest.config.ts` (include `src/**/*.test.tsx`, already included; keep `environment: 'node'`)
-- Test: `web/src/boards/departures.test.ts`, `web/src/boards/ActivityRow.test.tsx`
+- Create: `web/src/boards/departures.ts`, `web/src/boards/DepartureRow.tsx`
+- Modify: `web/src/boards/ActivityFeed.tsx` (`vitest.config.ts` already includes `*.test.tsx` and stays `node`)
+- Test: `web/src/boards/departures.test.ts`, `web/src/boards/DepartureRow.test.tsx`
 
 **Interfaces:**
 - Consumes: `describeActivity`, `useActivity`, `useMembers`, `useColumns` (existing).
@@ -318,12 +324,12 @@ git commit -m "feat(web): RLS panel as a departures line with a per-role 'you ca
   - `departureTime(iso: string, now: Date): string` → `NOW` if under 60 s old; `HH:MM` (24-hour, local, zero-padded) if the same local day; otherwise `D Mon` (e.g. `14 Dec`).
   - `entryStatus(entry: { succeeded: boolean }): 'DONE' | 'DENIED'`.
   - `type LiveEntry = { id: string; actorName: string; text: string }` (part 2 fills it).
-  - `ActivityRow(props: { time: string; dateTime?: string; text: string; status: 'DONE' | 'DENIED' | 'LIVE' })` → `<li>` with a `<time>` (condensed, tabular), the text, and the status word coloured `allowed` / `rejected` / `live-ink`.
+  - `DepartureRow(props: { time: string; dateTime?: string; text: string; status: 'DONE' | 'DENIED' | 'LIVE' })` → `<li>` with a `<time>` (condensed, tabular), the text, and the status word coloured `allowed` / `rejected` / `live-ink`.
   - `ActivityFeed(props: { boardId: string; teamId: string; live?: LiveEntry[] })`: `aside aria-label="Activity"`, heading `Departures · Activity` styled condensed (heading text exactly `Activity` is not required by tests; keep the `aside` name), live rows first with `time="NOW"` and status `LIVE`, then the latest `FEED_PAGE = 8` entries and a `Show more` button adding 8 at a time (hidden when all are shown).
 
 - [ ] **Step 1: Write the failing tests**
   - `departures.test.ts`: with `now = new Date(2026, 11, 16, 14, 30, 0)`: 30 s earlier → `NOW`; `14:06` same day → `14:06`; `2026-12-14T10:00` → `14 Dec`; `entryStatus({ succeeded: false }) === 'DENIED'`, `true` → `DONE`.
-  - `ActivityRow.test.tsx` (node environment, `renderToStaticMarkup` from `react-dom/server`): a LIVE row's markup contains `LIVE` and the text; a DENIED row contains `DENIED`.
+  - `DepartureRow.test.tsx` (node environment, `renderToStaticMarkup` from `react-dom/server`): a LIVE row's markup contains `LIVE` and the text; a DENIED row contains `DENIED`.
 
 - [ ] **Step 2: Run to see them fail**
 
@@ -340,7 +346,7 @@ Expected: PASS (the feed's `listitem`s and `moved "Live" from To do to Done` tex
 - [ ] **Step 5: Commit**
 
 ```bash
-git add web/src/boards/departures.ts web/src/boards/departures.test.ts web/src/boards/ActivityRow.tsx web/src/boards/ActivityRow.test.tsx web/src/boards/ActivityFeed.tsx
+git add web/src/boards/departures.ts web/src/boards/departures.test.ts web/src/boards/DepartureRow.tsx web/src/boards/DepartureRow.test.tsx web/src/boards/ActivityFeed.tsx
 git commit -m "feat(web): activity feed as a bounded departures board with a LIVE row type"
 ```
 
@@ -356,11 +362,12 @@ git commit -m "feat(web): activity feed as a bounded departures board with a LIV
 **Interfaces:**
 - Consumes: Task 2 `Menu`, `MenuItem`, `MenuSeparator`, `ConfirmDialog`, `buttonClass`, `fieldClass`; Task 1 utilities.
 - Produces:
-  - `CardFace(props: { title: string; assigneeName: string | null; live?: { actor: string; verb: string } })`: presentational card body: title (reading voice, clamps to 3 lines, full title in `title` attribute), assignee initial avatar plus the assignee name as text, and when `live` is set a live-coloured outline and a condensed tag reading `` `${actor} is ${verb}` `` (e.g. `Dan is moving this`). No `data-testid`. Comment and attachment counts are left out (spec §8.4 "when cheap": they need an extra query per card; revisit in part 3).
-  - `CardTile` keeps the `<li><button data-testid="card">` structure, renders `CardFace`, and while `isDragging` renders as a placeholder (dashed `line` outline, content invisible but still in the DOM so its text and name stay stable).
+  - `CardFace(props: { title: string; assigneeName: string | null; avatar?: ReactNode; live?: { actor: string; verb: string } })`: presentational card body: 4px left edge (neutral `line`; live colour when `live`), title (reading voice, `break-words min-w-0`, clamps to 3 lines, full title in `title` attribute), then either `avatar` (the public board passes its `PersonName`, which keeps the https-only `<img>`) or an initial avatar plus the assignee name as text, and when `live` is set a live-coloured outline and a condensed tag reading `` `${actor} is ${verb}` `` (e.g. `Dan is moving this`). No `data-testid`. Comment and attachment counts are left out (spec §8.4 "when cheap": they need an extra query per card; revisit in part 3).
+  - `CardTile` keeps the `<li><button data-testid="card">` structure, renders `CardFace`, and while `isDragging` renders as a placeholder (dashed `line` outline, content `opacity-0` — not `invisible`, which would empty its accessible name and inner text). The column under the pointer during a drag gets a highlighted outline (`isOver` from `useDroppable`).
+  - Empty, loading and error states on the board: an empty column shows a muted `No cards yet` line; loading shows column skeletons; errors keep `ErrorBanner`.
   - `BoardPage`: header row with the board name `h1`, a `Public` marker and, when public, the `Public link` read-only input plus a `Copy link` button (`navigator.clipboard.writeText`, label changes to `Copied` for 2 s; on failure select the input); `Board menu` as a `Menu` with `Rename board`, `Make board public`/`Make board private`, `MenuSeparator`, `Delete board` (danger). `Back to team` link is removed (the route trail replaces it). Rename stays an inline form. Delete uses `ConfirmDialog label="Delete board" confirmLabel="Delete board"` with the existing message.
   - The board area is its own horizontally scrolling region (`overflow-x-auto`, `scroll-snap-type: x mandatory` below 640 px), columns are fixed modules `w-[300px]` with `gap-5`; the page never scrolls horizontally as a whole.
-  - `ColumnView`: header tab `bg-column-head text-column-head-ink` with the condensed uppercase name and a count badge in accent; `Column menu` as a `Menu`; delete via `ConfirmDialog label="Delete column" confirmLabel="Delete column"`; `Add card` restyled; region `aria-label={column.name}` unchanged.
+  - `ColumnView`: header tab `bg-column-head text-column-head-ink` with the condensed uppercase name and a count badge (accent fill, `onAccent` text); `Column menu` as a `Menu` with `portal={false}` (e2e finds its items inside the column region); delete via `ConfirmDialog label="Delete column" confirmLabel="Delete column"`; `Add card` restyled; region `aria-label={column.name}` unchanged.
   - DnD: `onDragStart` stores the active card id; `<DragOverlay>` renders `<div data-testid="drag-overlay"><CardFace …/></div>` lifted (shadow, slight rotation, none under reduced motion); `onDragEnd`/`onDragCancel` clear it. `onDragEnd` logic stays as is.
 
 - [ ] **Step 1: Write the failing tests**
@@ -369,7 +376,7 @@ git commit -m "feat(web): activity feed as a bounded departures board with a LIV
     - `dragging shows a preview`: two cards; `page.mouse.down()` on `First`, move 40 px in steps; expect `getByTestId('drag-overlay')` visible containing `First`; continue the drag into `In progress` and release; card is in `In progress`; overlay count 0.
     - `the board scrolls instead of clipping columns`: add 4 columns (7 total) at the default viewport; the last column region `scrollIntoViewIfNeeded()` then is fully inside the viewport, and `getByRole('complementary', { name: 'Activity' })` is still visible; `document.documentElement.scrollWidth <= window.innerWidth`.
     - `a long card title stays inside its column`: add a card with 120 `x` characters; its card button's bounding box width ≤ the `To do` region's width.
-    - `copy the public link`: owner makes the board public, clicks `Copy link`, button reads `Copied`.
+    - `copy the public link`: `context.grantPermissions(['clipboard-read', 'clipboard-write'])`; owner makes the board public, clicks `Copy link`, button reads `Copied`.
     - The existing `rename and delete a board` and `deleting a column asks for confirmation first` keep passing unchanged.
 
 - [ ] **Step 2: Run to see failures**
@@ -381,7 +388,7 @@ Expected: new tests FAIL.
 
 - [ ] **Step 4: Run**
 
-Run: `npm run test:unit && npx playwright test e2e/board.spec.ts e2e/card.spec.ts e2e/realtime.spec.ts e2e/public-board.spec.ts e2e/forbidden.spec.ts`
+Run: `npm run test:unit && npm run test:e2e`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -421,7 +428,7 @@ Expected: new tests FAIL.
 
 - [ ] **Step 4: Run**
 
-Run: `npx playwright test e2e/card.spec.ts e2e/attachments.spec.ts e2e/public-board.spec.ts e2e/forbidden.spec.ts`
+Run: `npm run test:e2e`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -486,13 +493,13 @@ git commit -m "feat(web): landing page with four demo gates"
   - `AuthLayout(props: { title: string; children: ReactNode })` keeps its exports (`inputClass`, `primaryButtonClass` re-exported from `styles.ts`), and adds a dark sign header with the product mark linking to `/` plus a `Back to the demo` link.
   - Invite: same layout; existing links kept.
   - `RequireAuth` loading state styled (`role="status"`, "Loading…").
-  - Public board: board styling of Task 7 (read-only columns using `CardFace`), a slim banner exactly `You are viewing a public board, logged out. RLS for the anon role lets you read only.` when logged out (signed-in visitors get `You are viewing the public view of this board.`), and a link `Back to the landing page`.
+  - Public board: board styling of Task 7 (read-only columns using `CardFace` with `avatar={<PersonName …/>}`, so `public-board.spec`'s three avatar `<img>`s and its `main img` count of 0 after a `javascript:` avatar keep their meaning), a slim banner whose text is `Public board — read-only view. Anyone with this link can see it. RLS for the anon role lets you read only.` (the first two sentences are asserted by `public-board.spec.ts:60`; this is a deliberate small deviation from the spec's wording), and a link `Back to the landing page` for logged-out visitors (the existing footer link).
   - `ErrorBanner` styled as a `role="alert"` box with `rejected` accents; its text output unchanged.
 
 - [ ] **Step 1: Write the failing e2e** `pages.spec.ts`:
   - `every signed-in page has a way back up`: regular user creates team `Nav Team` and board `Nav Board`; from the board, the breadcrumb `Nav Team` link → team page; from settings, link `Back to Nav Team` → team page; from `/teams/<id>`, the sign bar product link → `/teams`.
   - `login page links back to the landing page`: `/login` → link `Back to the demo` navigates to `/`.
-  - `public board banner for logged-out visitors`: open the demo public board link from `/`; banner text visible; link `Back to the landing page` → `/`.
+  - `public board banner for logged-out visitors`: open the demo public board link from `/`; text `RLS for the anon role lets you read only.` visible; link `Back to the landing page` → `/`.
 
 - [ ] **Step 2: Run to see failures**
 
@@ -544,7 +551,7 @@ Expected: FAIL.
 
 - [ ] **Step 4: Run**
 
-Run: `npx playwright test e2e/responsive.spec.ts e2e/forbidden.spec.ts e2e/shell.spec.ts`
+Run: `npm run test:e2e`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -570,7 +577,8 @@ git commit -m "feat(web): drawer and departures strip on narrow screens"
 - [ ] **Step 1: Write the failing a11y spec** `a11y.spec.ts`, parameterised over `theme of ['light', 'dark']` (set with `page.addInitScript(t => localStorage.setItem('theme', t), theme)`):
   - axe (`new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']).analyze()`) reports `violations` equal to `[]` on: `/`, `/login`, `/teams` (regular user), demo Bob's board, the same board with a card dialog open, the board with the `Board menu` open (owner Alice), and the demo public board logged out.
   - `focus is visible`: Tab until a card button is focused on the board; its computed `outline-style` is not `none` and `outline-width` ≥ 2 px; same for the `Switch demo user` button in the sign bar (light theme included).
-  - `keyboard moves a card`: focus a card, Space, ArrowRight, Space (dnd-kit keyboard sensor) → the card is in the next column.
+  - `keyboard moves a card`: on a regular user's own board (not the shared demo board), focus a card, Space, ArrowRight, Space (dnd-kit keyboard sensor) → the card is in the next column.
+  - `menus and dialogs work from the keyboard`: focus `Board menu`, Enter opens it, ArrowDown moves to the next item, Escape closes it and focus is back on `Board menu`; open a card with Enter, Tab 30 times and assert focus never leaves the dialog, Escape returns focus to the card.
 
 - [ ] **Step 2: Run to see failures, fix them**
 
@@ -584,7 +592,7 @@ Expected: all PASS. Also `! grep -rn "SERVICE_ROLE\|service_role" web/src` print
 
 - [ ] **Step 4: Impeccable capture and detector**
 
-With `npm run dev` running: `"$IMPECCABLE/scripts/impeccable" first-viewport http://127.0.0.1:3000/ --capture .impeccable/review` for the landing, and capture the board at 1440×900 and 390×844 in both themes (demo Bob) into `.impeccable/review/` with Playwright. Run `"$IMPECCABLE/scripts/impeccable" detect --json` on `web/src`; fix mechanical findings.
+With `npm run dev` running: `"$IMPECCABLE/scripts/impeccable" first-viewport http://127.0.0.1:3000/ --thesis 'main' --action 'button[aria-label^="Log in as"], main button' --capture .impeccable/review` for the landing (adjust the selectors to the built markup; the command requires `--thesis` and `--action`), and capture the board at 1440×900 and 390×844 in both themes (demo Bob) into `.impeccable/review/` with Playwright. Run `"$IMPECCABLE/scripts/impeccable" detect --json` on `web/src`; fix mechanical findings.
 
 - [ ] **Step 5: Finish review**
 
