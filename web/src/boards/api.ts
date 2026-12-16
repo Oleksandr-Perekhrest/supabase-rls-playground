@@ -145,18 +145,24 @@ export function useBoardMutations(boardId: string) {
   const qc = useQueryClient()
   const cardsKey = ['cards', boardId]
 
+  type Place = { columnId: string; position: number }
   const move = useMutation({
-    mutationFn: (v: { cardId: string; columnId: string; position: number }) =>
+    // `from`: where the card was before the drag. BoardPage applies its optimistic move before
+    // mutate(), so the cache no longer knows; other callers may leave it out.
+    mutationFn: (v: { cardId: string; columnId: string; position: number; from?: Place }) =>
       moveCard(v.cardId, v.columnId, v.position),
     meta: { action: 'card.move', boardId },
     onMutate: async (v) => {
+      const card = qc.getQueryData<Card[]>(cardsKey)?.find((c) => c.id === v.cardId)
+      const from = v.from ?? (card && { columnId: card.column_id, position: card.position })
       await qc.cancelQueries({ queryKey: cardsKey })
-      const previous = qc.getQueryData<Card[]>(cardsKey)
       qc.setQueryData<Card[]>(cardsKey, (old) => old && applyMove(old, v.cardId, v.columnId, v.position))
-      return { previous }
+      return { from }
     },
-    onError: (_e, _v, ctx) => {
-      if (ctx?.previous) qc.setQueryData(cardsKey, ctx.previous)
+    onError: (_e, v, ctx) => {
+      // Revert only this card, on the current cache: a whole-board snapshot could undo newer changes.
+      const from = ctx?.from
+      if (from) qc.setQueryData<Card[]>(cardsKey, (old) => old && applyMove(old, v.cardId, from.columnId, from.position))
     },
     onSettled: () => qc.invalidateQueries({ queryKey: cardsKey }),
   })

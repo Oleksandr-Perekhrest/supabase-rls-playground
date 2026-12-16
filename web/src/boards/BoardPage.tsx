@@ -238,24 +238,22 @@ function BoardView({ board }: { board: Board }) {
     if (over && current && cards.data && active.data.current?.type === 'card' && (overType === 'card' || overType === 'column')) {
       const overId = String(over.id)
       let lists = current
-      const from = columnOf(current, id)
-      if (overType === 'card' && from !== undefined && from === columnOf(current, overId)) {
+      const column = columnOf(current, id)
+      if (overType === 'card' && column !== undefined && column === columnOf(current, overId)) {
         // Same column: sortable semantics, matching the shift the user saw.
-        const list = current[from]!
-        lists = { ...current, [from]: arrayMove(list, list.indexOf(id), list.indexOf(overId)) }
+        const list = current[column]!
+        lists = { ...current, [column]: arrayMove(list, list.indexOf(id), list.indexOf(overId)) }
       } else {
         lists = moveOver(current, id, { id: overId, type: overType }, isBelow(e)) ?? current
       }
       const plan = dropPlan(cards.data, lists, id)
       if (plan) {
-        const key = ['cards', board.id]
-        const previous = qc.getQueryData<Card[]>(key)
+        // dropPlan found the card in cards.data. Its server place is the rollback target.
+        const moved = cards.data.find((c) => c.id === id)!
+        const from = { columnId: moved.column_id, position: moved.position }
         // Synchronous, before the draft clears: onMutate awaits cancelQueries, which would flash the old order.
-        qc.setQueryData<Card[]>(key, (old) => old && applyMove(old, id, plan.columnId, plan.position))
-        move.mutate(
-          { cardId: id, columnId: plan.columnId, position: plan.position },
-          { onError: () => qc.setQueryData(key, previous) },
-        )
+        qc.setQueryData<Card[]>(['cards', board.id], (old) => old && applyMove(old, id, plan.columnId, plan.position))
+        move.mutate({ cardId: id, columnId: plan.columnId, position: plan.position, from })
       }
     }
     endDrag()

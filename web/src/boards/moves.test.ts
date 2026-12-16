@@ -29,6 +29,14 @@ describe('applyMove', () => {
     expect(ids(cardsInColumn(next, 'todo'))).toEqual(['a', 'c'])
   })
 
+  it('reverts one card without undoing other changes (the move rollback)', () => {
+    const moved = applyMove(cards, 'a', 'doing', 2)
+    const newer = applyMove(moved, 'c', 'todo', 0) // a later change from realtime
+    const reverted = applyMove(newer, 'a', 'todo', 1)
+    expect(ids(cardsInColumn(reverted, 'todo'))).toEqual(['c', 'a', 'b'])
+    expect(ids(cardsInColumn(reverted, 'doing'))).toEqual(['d'])
+  })
+
   it('does not mutate its input', () => {
     applyMove(cards, 'c', 'todo', 0)
     expect(cards.find((c) => c.id === 'c')?.position).toBe(3)
