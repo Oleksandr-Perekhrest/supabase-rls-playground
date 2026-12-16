@@ -68,10 +68,15 @@ export function useMembers(teamId: string | null) {
   })
 }
 
-export function useMyRole(teamId: string | null): Role | null {
+// isPending is true until the members settle, so callers can avoid claiming "not a member" while loading.
+export function useMyRoleState(teamId: string | null): { role: Role | null; isPending: boolean } {
   const { user } = useAuth()
-  const { data } = useMembers(teamId)
-  return data?.find((m) => m.user_id === user?.id)?.role ?? null
+  const { data, isPending } = useMembers(teamId)
+  return { role: data?.find((m) => m.user_id === user?.id)?.role ?? null, isPending: teamId !== null && isPending }
+}
+
+export function useMyRole(teamId: string | null): Role | null {
+  return useMyRoleState(teamId).role
 }
 
 export function useInvites(teamId: string) {

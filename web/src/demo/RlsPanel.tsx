@@ -1,4 +1,4 @@
-import { useMyRole, useTeam } from '../teams/api'
+import { useMyRoleState, useTeam } from '../teams/api'
 import { CrossIcon } from '../ui/icons'
 import { RAIL_HEADING } from '../ui/railHeading'
 import { Switch } from '../ui/Switch'
@@ -36,7 +36,7 @@ export function RlsPanel() {
   const { user } = useAuth()
   const profile = useProfile()
   const teamId = useCurrentTeamId()
-  const role = useMyRole(teamId)
+  const { role, isPending: rolePending } = useMyRoleState(teamId)
   const team = useTeam(teamId)
   const [forbidden, setForbidden] = useForbiddenMode()
   const attempt = useLastAttempt()
@@ -101,7 +101,14 @@ export function RlsPanel() {
           </div>
         )}
       </div>
-      {teamId !== null && (
+      {teamId !== null && rolePending && (
+        // Neutral placeholder: same footprint, no claim, until the membership is known.
+        <div aria-hidden="true" className="space-y-2">
+          <div className="h-4 w-2/3 bg-column" />
+          <div className="h-4 w-1/2 bg-column" />
+        </div>
+      )}
+      {teamId !== null && !rolePending && (
         <div className="space-y-2">
           {role !== null && (
             <h2 className={RAIL_HEADING}>

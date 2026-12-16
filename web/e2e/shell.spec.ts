@@ -66,3 +66,26 @@ test('a long board name does not push the identity chip off-screen', async ({ pa
   const viewport = page.viewportSize()!
   expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width)
 })
+
+test('no access claim is made while the members load', async ({ page }) => {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let seen = false
+  await page.route('**/rest/v1/team_members*', async (route) => {
+    seen = true
+    await gate
+    await route.continue()
+  })
+  await demoLogin(page, 'Bob (member)')
+  await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+  await expect.poll(() => seen).toBe(true)
+  await expect(page.getByRole('complementary', { name: 'RLS demo panel' })).toBeVisible()
+  await expect(page.getByText(/not a member/i)).toHaveCount(0)
+  await expect(page.getByText("You're not in this team")).toHaveCount(0)
+  await expect(page.getByText(/you cannot$/)).toHaveCount(0)
+  release()
+  await expect(page.getByText(/^As Bob.*\(member\) you cannot/)).toBeVisible()
+  await expect(page.getByText(/not a member/i)).toHaveCount(0)
+})
