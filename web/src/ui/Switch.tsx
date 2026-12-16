@@ -1,14 +1,14 @@
-import { useId } from "react";
+import { useId } from 'react'
 
 type Props = {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-  description?: string;
-};
+  label: string
+  checked: boolean
+  onChange: (on: boolean) => void
+  description?: string
+}
 
 export function Switch({ label, checked, onChange, description }: Props) {
-  const descId = useId();
+  const descId = useId()
   return (
     <div className="flex flex-col gap-1">
       <label className="inline-flex cursor-pointer items-center gap-2 font-body text-sm font-semibold text-ink">
@@ -34,5 +34,5 @@ export function Switch({ label, checked, onChange, description }: Props) {
         </p>
       )}
     </div>
-  );
+  )
 }

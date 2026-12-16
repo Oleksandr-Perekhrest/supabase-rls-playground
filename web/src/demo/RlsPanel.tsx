@@ -107,9 +107,13 @@ export function RlsPanel() {
       {teamId !== null && (
         <div className="space-y-2">
           <p>
-            <span className="font-sign text-base font-semibold uppercase tracking-wide">
-              As {name} ({role ?? 'not a member'}) you cannot
-            </span>{' '}
+            {role !== null && (
+              <>
+                <span className="font-sign text-base font-semibold uppercase tracking-wide">
+                  As {name} ({role}) you cannot
+                </span>{' '}
+              </>
+            )}
             {phrases.length > 0 ? phrases.join(' · ') : 'Nothing is locked for your role here.'}
           </p>
           <details>
