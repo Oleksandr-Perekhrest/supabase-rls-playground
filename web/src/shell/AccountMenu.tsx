@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { expectRows } from '../lib/rls'
@@ -18,6 +18,7 @@ export function AccountMenu() {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
   const [pinned, setPinned] = usePanelPinned()
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   const rename = useMutation({
     mutationFn: async (displayName: string) =>
@@ -44,7 +45,7 @@ export function AccountMenu() {
   return (
     <>
       <Menu
-        restoreFocus={false}
+        triggerRef={triggerRef}
         trigger={
           <span className="font-sign text-sm font-semibold uppercase tracking-wider text-signbar-ink">
             {/* Below lg the name is visually dropped but stays in the accessible name. */}
@@ -70,7 +71,7 @@ export function AccountMenu() {
         <MenuSeparator />
         <MenuItem onSelect={() => void supabase.auth.signOut({ scope: 'local' })}>Log out</MenuItem>
       </Menu>
-      <Modal label="Edit display name" open={editing} onClose={() => setEditing(false)}>
+      <Modal label="Edit display name" open={editing} onClose={() => setEditing(false)} returnFocusRef={triggerRef}>
         <form onSubmit={onSave} className="space-y-3 p-4">
           <label className={labelClass}>
             Display name

@@ -8,22 +8,21 @@ type MenuProps = {
   children: ReactNode
   align?: 'start' | 'end'
   portal?: boolean
-  restoreFocus?: boolean
   onCloseAutoFocus?: (e: Event) => void
   triggerRef?: RefObject<HTMLButtonElement | null>
 }
 
 const CONTENT = 'z-50 min-w-40 border border-line bg-surface p-1 font-body text-ink shadow-lg'
 const ITEM =
-  'flex cursor-pointer select-none items-center px-3 py-2 text-sm outline-none data-[highlighted]:bg-column'
+  'flex cursor-pointer select-none items-center px-3 py-2 text-sm outline-none data-[highlighted]:bg-column data-[highlighted]:outline-solid data-[highlighted]:outline-2 data-[highlighted]:-outline-offset-2 data-[highlighted]:outline-focus'
 
-export function Menu({ label, trigger, children, align = 'end', portal = true, restoreFocus = true, onCloseAutoFocus, triggerRef }: MenuProps) {
+export function Menu({ label, trigger, children, align = 'end', portal = true, onCloseAutoFocus, triggerRef }: MenuProps) {
   const content = (
     <DropdownMenu.Content
       align={align}
       sideOffset={4}
       className={CONTENT}
-      onCloseAutoFocus={restoreFocus ? onCloseAutoFocus : (e) => e.preventDefault()}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       {children}
     </DropdownMenu.Content>

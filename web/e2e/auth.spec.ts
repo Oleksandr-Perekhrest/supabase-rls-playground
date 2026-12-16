@@ -44,6 +44,24 @@ test('edit display name persists after reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Account' })).toContainText('Renamed')
 })
 
+test('focus returns to the Account button after the display-name dialog and the panel toggle', async ({ page }) => {
+  await signUp(page, 'Focus E2E')
+  const account = page.getByRole('button', { name: 'Account' })
+  await account.click()
+  await page.getByRole('menuitem', { name: 'Edit display name' }).click()
+  await page.getByRole('dialog', { name: 'Edit display name' }).getByRole('button', { name: 'Cancel' }).click()
+  await expect(account).toBeFocused()
+
+  await account.click()
+  await page.getByRole('menuitem', { name: 'Edit display name' }).click()
+  await page.keyboard.press('Escape')
+  await expect(account).toBeFocused()
+
+  await account.click()
+  await page.getByRole('menuitem', { name: /RLS panel/ }).click()
+  await expect(account).toBeFocused()
+})
+
 // Records whether `secrets` ever appear in the DOM, so a one-frame flash of cached data is caught.
 async function watchForText(page: Page, secrets: string[]): Promise<void> {
   await page.evaluate((list) => {

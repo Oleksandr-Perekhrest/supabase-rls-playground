@@ -127,7 +127,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('dialog').getByRole('button', { name: 'Delete card' }).click()
       await page.getByRole('dialog', { name: 'Delete card' }).getByRole('button', { name: 'Confirm delete' }).click()
       await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
-      await page.keyboard.press('Escape')
+      // CardDialog closes the confirm itself on error: the card dialog is what stays open.
+      await expect(page.getByRole('dialog', { name: 'Delete card' })).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(strip).toContainText('FILTERED')
@@ -157,6 +158,24 @@ for (const theme of ['light', 'dark'] as const) {
       const sign = await outline(sw)
       expect(sign.style).not.toBe('none')
       expect(sign.width).toBeGreaterThanOrEqual(2)
+    })
+
+    test('menu items show a visible keyboard highlight', async ({ page }) => {
+      await demoLogin(page, 'Alice (owner)')
+      await expect(page.getByTestId('card').first()).toBeVisible()
+      const trigger = page.getByRole('button', { name: 'Board menu' })
+      await trigger.focus()
+      await page.keyboard.press('Enter')
+      const first = page.getByRole('menuitem').first()
+      await expect(first).toBeFocused()
+      await expect(first).toHaveAttribute('data-highlighted', '')
+      await settle(page)
+      const style = await first.evaluate((el) => {
+        const s = getComputedStyle(el)
+        return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) }
+      })
+      expect(style.style).not.toBe('none')
+      expect(style.width).toBeGreaterThanOrEqual(2)
     })
 
     test('keyboard moves a card', async ({ page }) => {
