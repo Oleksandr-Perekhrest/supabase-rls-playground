@@ -31,6 +31,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const seen = useRef<Set<string> | null>(null)
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   useEffect(() => {
     if (!comments.data) return
     const before = seen.current
@@ -39,8 +40,19 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
     const added = comments.data.filter((c) => !before.has(c.id) && c.author_id !== user?.id).map((c) => c.id)
     if (added.length === 0) return
     setFresh((s) => new Set([...s, ...added]))
-    setTimeout(() => setFresh((s) => new Set([...s].filter((id) => !added.includes(id)))), 350)
+    const timer = setTimeout(() => {
+      timers.current.delete(timer)
+      setFresh((s) => new Set([...s].filter((id) => !added.includes(id))))
+    }, 350)
+    timers.current.add(timer)
   }, [comments.data, reduceMotion, user?.id])
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const t of pending) clearTimeout(t)
+      pending.clear()
+    }
+  }, [])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['comments', cardId] })
   const add = useMutation({

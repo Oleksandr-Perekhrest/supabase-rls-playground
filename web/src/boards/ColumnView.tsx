@@ -115,6 +115,8 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
     add.mutate(title.trim())
   }
 
+  // Includes cards someone else just deleted while they fade out, so the empty note waits for them.
+  const shownCards = withGone(cards, cardMotion, column.id)
   return (
     <section
       ref={setNodeRef}
@@ -235,8 +237,8 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
       <div data-testid="column-scroll" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">
-          {cards.length === 0 && <li className="px-1 py-2 text-sm text-muted">No cards yet</li>}
-          {withGone(cards, cardMotion, column.id).map((card) =>
+          {shownCards.length === 0 && <li className="px-1 py-2 text-sm text-muted">No cards yet</li>}
+          {shownCards.map((card) =>
             cardMotion.get(card.id) === 'deleted' && !cards.some((c) => c.id === card.id) ? (
               <li key={card.id} aria-hidden="true" className="motion-deleted">
                 <CardFace title={card.title} assigneeName={null} />
