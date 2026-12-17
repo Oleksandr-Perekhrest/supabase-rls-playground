@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addCard } from './cards'
 import { logIn, logOut, signUp } from './helpers'
 
 test('GitHub login is disabled when the provider is not configured', async ({ page }) => {
@@ -101,11 +102,7 @@ test("the next user in the same tab never sees the previous user's board", async
     await page.getByLabel('Board name').fill('Secret Board A')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await page.getByRole('link', { name: 'Secret Board A' }).click()
-    const region = page.getByRole('region', { name: 'To do' })
-    await region.getByRole('button', { name: 'Add card' }).click()
-    await region.getByLabel('Card title').fill('Secret Card A')
-    await region.getByRole('button', { name: 'Add', exact: true }).click()
-    await expect(region.getByRole('button', { name: 'Secret Card A' })).toBeVisible()
+    await addCard(page, 'To do', 'Secret Card A')
     const boardPath = new URL(page.url()).pathname
 
     await logOut(page)

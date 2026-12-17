@@ -113,7 +113,11 @@ export async function deleteColumn(columnId: string) {
   return expectRows(await supabase.from('columns').delete().eq('id', columnId).select('id'))
 }
 
-export async function createCard(boardId: string, columnId: string, title: string) {
+export async function createCard(
+  boardId: string,
+  columnId: string,
+  fields: { title: string; description: string; assigneeId: string | null },
+) {
   const { data, error } = await supabase
     .from('cards')
     .select('position')
@@ -126,7 +130,14 @@ export async function createCard(boardId: string, columnId: string, title: strin
   return expectRows(
     await supabase
       .from('cards')
-      .insert({ board_id: boardId, column_id: columnId, title, position })
+      .insert({
+        board_id: boardId,
+        column_id: columnId,
+        title: fields.title,
+        description: fields.description,
+        assignee_id: fields.assigneeId,
+        position,
+      })
       .select('id'),
   )
 }

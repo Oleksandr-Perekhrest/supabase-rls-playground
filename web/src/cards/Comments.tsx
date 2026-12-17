@@ -10,12 +10,14 @@ import { useLiveAction } from '../live/useLiveAction'
 import type { Role } from '../lib/types'
 import { useMediaQuery } from '../shell/useMediaQuery'
 import { useMembers } from '../teams/api'
+import { departureTime } from '../boards/departures'
+import { UserIcon } from '../ui/icons'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
-import { addComment, deleteComment, editComment, useComments } from './api'
+import { addComment, deleteComment, editComment, useComments, type Comment } from './api'
 
-type Props = { cardId: string; cardTitle: string; teamId: string; boardId: string; role: Role | null }
+type Props = { cardId: string; cardTitle: string; teamId: string; boardId: string; role: Role | null; onDirtyChange?: (dirty: boolean) => void }
 
-export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
+export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChange }: Props) {
   const { user } = useAuth()
   const showAction = useShowAction()
   const qc = useQueryClient()
@@ -24,6 +26,11 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   const [body, setBody] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const savedBody = comments.data?.find((c) => c.id === editingId)?.body
+  const dirty = body.trim() !== '' || (editingId !== null && savedBody !== undefined && draft !== savedBody)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
   const liveComment = useLiveAction('card.comment', { idleMs: COMMENT_IDLE_MS })
   const typing = typingOn(useLiveSignals(boardId), cardId, useLiveMe())
 
@@ -58,17 +65,25 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   const add = useMutation({
     mutationFn: (b: string) => addComment(cardId, b),
     meta: { action: 'comment.create', boardId },
-    onSuccess: async () => {
+    // Clear the field first, and only if it still holds what was posted: the comment can show up (Realtime)
+    // before the refetch ends, and anything typed meanwhile is the next comment.
+    onSuccess: async (_rows, posted) => {
+      setBody((current) => (current.trim() === posted ? '' : current))
       await refresh()
-      setBody('')
     },
   })
   const edit = useMutation({
     mutationFn: (v: { id: string; body: string }) => editComment(v.id, v.body),
     meta: { action: 'comment.edit', boardId },
-    onSuccess: async () => {
+    // Leave edit mode now, not after the refetch: a saved edit must not keep the dialog dirty meanwhile.
+    // The cached body is patched so the old text does not show until the refetch lands.
+    onSuccess: async (_rows, v) => {
+      qc.setQueryData<Comment[]>(['comments', cardId], (list) =>
+        list?.map((c) => (c.id === v.id ? { ...c, body: v.body } : c)),
+      )
+      // Only if the editor is still on this comment: the user may have moved on to edit another meanwhile.
+      setEditingId((current) => (current === v.id ? null : current))
       await refresh()
-      setEditingId(null)
     },
   })
   const remove = useMutation({
@@ -99,20 +114,26 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   }
 
   return (
-    <section role="region" aria-label="Comments" className="space-y-3">
-      <h3 className={signLabelClass}>Comments</h3>
+    <section role="region" aria-label="Comments" className="flex min-h-0 flex-1 flex-col gap-3 border-t border-line bg-column p-4">
+      <h3 className={signLabelClass}>Comments · {comments.data?.length ?? 0}</h3>
       <ErrorBanner error={comments.error ?? add.error ?? edit.error ?? remove.error} />
       {typing.length > 0 && (
         <p data-testid="live-typing" className="font-body text-sm text-live-ink">
           {typing.join(', ')} {typing.length > 1 ? 'are' : 'is'} typing…
         </p>
       )}
-      <ul className="space-y-2">
+      <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         {comments.data?.map((c) => {
           const isAuthor = c.author_id === user?.id
           return (
-            <li key={c.id} className={`border border-line p-2 font-body text-sm ${fresh.has(c.id) ? 'motion-comment' : ''}`}>
-              <div className="font-sign text-xs font-semibold uppercase tracking-wider text-muted">{names.get(c.author_id) ?? 'Former member'}</div>
+            <li key={c.id} className={`space-y-1 font-body text-sm ${fresh.has(c.id) ? 'motion-comment' : ''}`}>
+              <div className="flex items-center gap-2 font-sign text-xs font-semibold uppercase tracking-wider text-muted">
+                <UserIcon size={14} />
+                <span>{names.get(c.author_id) ?? 'Former member'}</span>
+                <time dateTime={c.created_at} className="font-normal normal-case tracking-normal">
+                  {departureTime(c.created_at, new Date())}
+                </time>
+              </div>
               {editingId === c.id ? (
                 <form onSubmit={(e) => onEdit(e, c.id)} className="space-y-2">
                   <textarea
@@ -132,7 +153,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
                   </div>
                 </form>
               ) : (
-                <p className="whitespace-pre-wrap">{c.body}</p>
+                <p className="whitespace-pre-wrap border border-line bg-surface p-2">{c.body}</p>
               )}
               {editingId !== c.id && (
                 <div className="mt-1 flex gap-2">
@@ -166,7 +187,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
         })}
       </ul>
       {showAction(role, 'comment.create') && (
-        <form onSubmit={onAdd} className="space-y-2">
+        <form onSubmit={onAdd} className="shrink-0 space-y-2">
           <label className={labelClass}>
             Add a comment
             <textarea

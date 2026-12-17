@@ -106,14 +106,16 @@ test('side panel can be hidden and reopened', async ({ page }) => {
   await page.getByRole('button', { name: 'Hide side panel' }).click()
   await expect(panel).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: 'Activity' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'RLS & activity' })).toBeFocused()
+  const tab = page.getByRole('button', { name: /^Show side panel/ })
+  await expect(tab).toBeFocused()
+  await expect(page.getByRole('button', { name: /^(RLS & activity|Activity)$/ })).toHaveCount(0)
 
   await page.reload()
-  await expect(page.getByRole('button', { name: 'RLS & activity' })).toBeVisible()
+  await expect(tab).toBeVisible()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'RLS & activity' })).not.toBeFocused()
+  await expect(tab).not.toBeFocused()
 
-  await page.getByRole('button', { name: 'RLS & activity' }).click()
+  await tab.click()
   await expect(panel).toBeVisible()
   await expect(page.getByRole('button', { name: 'Hide side panel' })).toBeFocused()
 

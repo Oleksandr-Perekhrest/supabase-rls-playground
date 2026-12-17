@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { addCard } from './cards'
 import { inviteAndJoin, signUp } from './helpers'
 
 async function createTeamAndBoard(page: Page, boardName = 'Sprint'): Promise<string> {
@@ -14,14 +15,6 @@ async function createTeamAndBoard(page: Page, boardName = 'Sprint'): Promise<str
   await page.getByRole('link', { name: boardName }).click()
   await expect(page.getByRole('heading', { name: boardName })).toBeVisible()
   return teamId
-}
-
-async function addCard(page: Page, column: string, title: string): Promise<void> {
-  const region = page.getByRole('region', { name: column })
-  await region.getByRole('button', { name: 'Add card' }).click()
-  await region.getByLabel('Card title').fill(title)
-  await region.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(region.getByRole('button', { name: title })).toBeVisible()
 }
 
 async function cardTitles(page: Page, column: string): Promise<string[]> {
@@ -84,7 +77,7 @@ test('add a column', async ({ page }) => {
   await page.getByRole('button', { name: 'Add column' }).click()
   await page.getByLabel('Column name').fill('Review')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByRole('region').last()).toHaveAccessibleName('Review')
+  await expect(page.getByRole('main').getByRole('region').last()).toHaveAccessibleName('Review')
 })
 
 test('a viewer sees no add controls', async ({ page, browser }) => {
@@ -258,6 +251,8 @@ test('a card button reads title plus assignee only when assigned', async ({ page
 })
 
 async function longColumn(page: Page): Promise<void> {
+  // 15 cards through the full New card dialog take ~16s alone, past the 30s timeout under a parallel run.
+  test.slow()
   await page.setViewportSize({ width: 1280, height: 720 })
   await signUp(page, 'Scroll Owner')
   await createTeamAndBoard(page)
@@ -281,20 +276,15 @@ test('a long column scrolls inside itself', async ({ page }) => {
 test('column menu offers Add card', async ({ page }) => {
   await signUp(page, 'Menu Owner')
   await createTeamAndBoard(page)
-  const region = page.getByRole('region').first()
+  const region = page.getByRole('main').getByRole('region').first()
   await region.getByRole('button', { name: 'Column menu' }).click()
   await region.getByRole('menuitem', { name: 'Add card' }).click()
-  const input = region.getByRole('textbox', { name: 'Card title' })
+  const dialog = page.getByRole('dialog', { name: 'New card' })
+  const input = dialog.getByLabel('Title')
   await expect(input).toBeFocused()
-  await expect(input).toBeInViewport()
-  // Choosing it again while the form is open keeps focus on the input.
-  await input.blur()
-  await region.getByRole('button', { name: 'Column menu' }).click()
-  await region.getByRole('menuitem', { name: 'Add card' }).click()
-  await expect(input).toBeFocused()
-  await expect(input).toBeInViewport()
   await input.fill('From menu')
   await input.press('Enter')
+  await page.getByRole('dialog', { name: 'From menu' }).getByRole('button', { name: 'Close' }).click()
   await expect(region.getByTestId('card').filter({ hasText: 'From menu' })).toBeVisible()
 })
 
@@ -405,7 +395,7 @@ test('keyboard reorders within a column', async ({ page }) => {
 })
 
 const columnOrder = (page: Page) =>
-  page.getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+  page.getByRole('main').getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
 
 test('columns reorder by dragging the handle', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

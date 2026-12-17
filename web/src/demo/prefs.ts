@@ -9,6 +9,7 @@ import { useMediaQuery } from '../shell/useMediaQuery'
 
 const PINNED_KEY = 'rls-panel' // localStorage
 const HIDDEN_KEY = 'side-panel-hidden' // localStorage
+const EXPANDED_KEY = 'card-expanded' // localStorage
 
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
@@ -20,6 +21,7 @@ const subscribe = (l: () => void) => {
 const readForbidden = () => sessionStorage.getItem(FORBIDDEN_KEY) === '1'
 const readPinned = () => localStorage.getItem(PINNED_KEY) === '1'
 const readHidden = () => localStorage.getItem(HIDDEN_KEY) === '1'
+const readExpanded = () => localStorage.getItem(EXPANDED_KEY) === '1'
 
 function write(store: Storage, key: string, on: boolean) {
   if (on) store.setItem(key, '1')
@@ -49,6 +51,11 @@ export function usePanelPinned(): [boolean, (on: boolean) => void] {
 export function useRailHidden(): [boolean, (hidden: boolean) => void] {
   const hidden = useSyncExternalStore(subscribe, readHidden)
   return [hidden, (v) => write(localStorage, HIDDEN_KEY, v)]
+}
+
+export function useCardExpanded(): [boolean, (on: boolean) => void] {
+  const on = useSyncExternalStore(subscribe, readExpanded)
+  return [on, (v) => write(localStorage, EXPANDED_KEY, v)]
 }
 
 export function useShowAction(): (role: Role | null, action: Action, ctx?: PermissionContext) => boolean {

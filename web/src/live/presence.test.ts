@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePresenceMeta, presenceAvatars, type PresenceMeta } from './presence'
+import { fitChips, othersCount, parsePresenceMeta, presenceAvatars, type PresenceMeta } from './presence'
 
 const me = { userId: 'u1', clientId: 'c1', tabId: 't1' }
 const meta = (userId: string, name: string, clientId: string): PresenceMeta => ({ userId, name, clientId })
@@ -38,6 +38,51 @@ describe('presenceAvatars', () => {
     const { shown, more } = presenceAvatars(state, [], me)
     expect(shown).toHaveLength(5)
     expect(more).toBe(2)
+  })
+})
+
+describe('presenceAvatars with no cap', () => {
+  it('shows everyone when the max is Infinity', () => {
+    const state = Object.fromEntries(
+      Array.from({ length: 10 }, (_, i) => [`k${i}`, [meta(`u${i + 2}`, `P${i}`, `c${i}`)]]),
+    )
+    const { shown, more } = presenceAvatars(state, [], me, Infinity)
+    expect(shown).toHaveLength(10)
+    expect(more).toBe(0)
+  })
+})
+
+describe('fitChips', () => {
+  // 32px chips with a 4px gap: n chips take 36n - 4 px.
+  it('fits everyone when the line is wide enough, exactly at the edge too', () => {
+    expect(fitChips(5, 300, 32, 4)).toBe(5)
+    expect(fitChips(5, 176, 32, 4)).toBe(5)
+  })
+  it('keeps one slot for the "…" button when not all fit', () => {
+    // 175px: 5 chips need 176. With the button (32px), 3 chips fit: 3 * 36 + 32 = 140; 4 would need 176.
+    expect(fitChips(5, 175, 32, 4)).toBe(3)
+  })
+  it('never goes below zero on a very narrow line', () => {
+    expect(fitChips(5, 10, 32, 4)).toBe(0)
+  })
+  it('is zero for no one', () => {
+    expect(fitChips(0, 300, 32, 4)).toBe(0)
+  })
+})
+
+describe('othersCount', () => {
+  it('excludes my own userId, even from another clientId', () => {
+    expect(othersCount({ k1: [meta('u1', 'Me', 'c9')], k2: [meta('u2', 'Bob', 'a')] }, [], me)).toBe(1)
+  })
+  it('counts each other user once', () => {
+    expect(othersCount({ k1: [meta('u2', 'Bob', 'a')], k2: [meta('u2', 'Bob', 'b')] }, [], me)).toBe(1)
+  })
+  it('adds the ghosts', () => {
+    expect(othersCount({ k1: [meta('u2', 'Bob', 'a')] }, ['Dan', 'Olena'], me)).toBe(3)
+  })
+  it('ignores invalid entries', () => {
+    const state = { bad: [{}, null, 'junk'], notArray: 'nope', ok: [meta('u2', 'Bob', 'a')] } as unknown as Record<string, unknown>
+    expect(othersCount(state, [], me)).toBe(1)
   })
 })
 

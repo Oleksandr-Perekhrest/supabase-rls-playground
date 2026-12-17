@@ -1,10 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { adminClient, loadEnv } from './admin'
 import { demoLogin } from './demo'
+import { addCard as addCardTo } from './cards'
 import { inviteAndJoin, signUp } from './helpers'
 
 // Owner (a) and member (b) on one board, each in their own browser context.
-async function twoWindows(page: Page, browser: import('@playwright/test').Browser) {
+const addCard = (page: Page, title: string) => addCardTo(page, 'To do', title)
+
+async function twoWindows(page: Page, browser: import('@playwright/test').Browser, opts: { memberOpensBoard?: boolean } = {}) {
   await signUp(page, 'Live Owner')
   await page.getByRole('button', { name: 'Create team' }).click()
   await page.getByLabel('Team name').fill('Signal Team')
@@ -24,27 +27,30 @@ async function twoWindows(page: Page, browser: import('@playwright/test').Browse
   await inviteAndJoin(page, teamId, 'member', member)
   await member.getByRole('link', { name: 'Signal Board' }).click()
   await expect(member.getByRole('region', { name: 'To do' })).toBeVisible()
-  await page.goto(member.url())
+  const boardUrl = member.url()
+  if (opts.memberOpensBoard === false) {
+    await member.goBack()
+    await expect(member.getByRole('link', { name: 'Signal Board' })).toBeVisible()
+  }
+  await page.goto(boardUrl)
   await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
-  return { member, context }
+  return { member, context, boardUrl }
 }
 
-async function addCard(page: Page, title: string) {
-  const todo = page.getByRole('region', { name: 'To do' })
-  await todo.getByRole('button', { name: 'Add card' }).click()
-  await todo.getByLabel('Card title').fill(title)
-  await todo.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(todo.getByRole('button', { name: title, exact: true })).toBeVisible()
-}
-
-test('opening Add card in one window shows a skeleton in the other, replaced by the card', async ({ page, browser }) => {
+test('the open create dialog shows a skeleton in the other window until it creates or closes', async ({ page, browser }) => {
   const { member, context } = await twoWindows(page, browser)
   const todo = page.getByRole('region', { name: 'To do' })
-  await todo.getByRole('button', { name: 'Add card' }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
   const skeleton = member.getByRole('region', { name: 'To do' }).getByTestId('live-skeleton')
+  await todo.getByRole('button', { name: 'Add card' }).click()
   await expect(skeleton).toHaveText('Live Owner is adding a card')
-  await todo.getByLabel('Card title').fill('Skeleton card')
-  await todo.getByRole('button', { name: 'Add', exact: true }).click()
+  await form.getByRole('button', { name: 'Close' }).click()
+  await expect(skeleton).toHaveCount(0)
+
+  await todo.getByRole('button', { name: 'Add card' }).click()
+  await expect(skeleton).toHaveText('Live Owner is adding a card')
+  await form.getByLabel('Title').fill('Skeleton card')
+  await form.getByRole('button', { name: 'Create card' }).click()
   await expect(skeleton).toHaveCount(0)
   await expect(member.getByRole('button', { name: 'Skeleton card', exact: true })).toBeVisible()
   await context.close()
@@ -145,6 +151,7 @@ test('revisiting a board does not animate it as new', async ({ page }) => {
     await expect(page.getByRole('region', { name: 'Done' })).toBeVisible()
     await addCard(page, `${name} card`)
     urls[name] = page.url()
+    // The create dialog replaces the history entry (Back must not close a draft): one step to the team page.
     await page.goBack()
   }
   // Both boards are cached now. The route has no board-to-board link, so move between them
@@ -229,6 +236,7 @@ test('editing the title shows "editing" on the card', async ({ page, browser }) 
   await dialog.getByLabel('Title').pressSequentially('!')
   await expect(member.getByTestId('live-tag')).toHaveText('Live Owner is editing')
   await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).click()
   await expect(member.getByTestId('live-tag')).toHaveCount(0, { timeout: 5_000 })
   await context.close()
 })
@@ -251,6 +259,9 @@ test('both people appear on the board', async ({ page, browser }) => {
   const list = member.getByRole('list', { name: 'On this board' })
   await expect(list.getByRole('listitem', { name: 'You', exact: true })).toBeVisible()
   await expect(list.getByRole('listitem', { name: 'Live Owner', exact: true })).toBeVisible()
+  // The list lives in the side panel, not on the board or in its header.
+  await expect(member.getByRole('main').getByRole('list', { name: 'On this board' })).toHaveCount(0)
+  await expect(member.getByRole('banner').getByRole('list', { name: 'On this board' })).toHaveCount(0)
   await context.close()
 })
 
@@ -266,16 +277,16 @@ test('a live action shows as a LIVE departure', async ({ page, browser }) => {
 test('the demo board shows the ghosts', async ({ page }) => {
   await demoLogin(page, 'Bob (member)')
   const list = page.getByRole('list', { name: 'On this board' })
-  await expect(list.getByRole('listitem', { name: 'Dan (ghost)' })).toBeVisible()
-  await expect(list.getByRole('listitem', { name: 'Olena (ghost)' })).toBeVisible()
-  // Keyboard focus reveals the name.
   const dan = list.getByRole('listitem', { name: 'Dan (ghost)' })
+  await expect(dan).toBeVisible()
+  // One line of icons: the name shows in a tooltip on hover.
+  await expect(page.getByRole('heading', { name: 'On board:' })).toBeVisible()
   await expect(dan.getByTestId('presence-tooltip')).toBeHidden()
-  await dan.getByRole('img').focus()
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Tab')
-  await expect(dan.getByTestId('presence-tooltip')).toBeVisible()
+  await dan.hover()
   await expect(dan.getByTestId('presence-tooltip')).toHaveText('Dan (ghost)')
+  await expect(list.getByRole('listitem', { name: 'Olena (ghost)' })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('list', { name: 'On this board' })).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('list', { name: 'On this board' })).toHaveCount(0)
 })
 
 test('an Olena ghost attempt is announced, denied by RLS, logged and cleared', async ({ page }) => {
@@ -311,5 +322,65 @@ test('an Olena ghost attempt is announced, denied by RLS, logged and cleared', a
     expect(data!.title).toBe(cardTitle)
   } finally {
     await tick.catch(() => {})
+  }
+})
+
+test('the side-panel tab counts the others on the board', async ({ page, browser }) => {
+  const { member, context, boardUrl } = await twoWindows(page, browser, { memberOpensBoard: false })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await expect(page.getByRole('button', { name: 'Show side panel', exact: true })).toBeVisible()
+  await member.goto(boardUrl)
+  await expect(member.getByRole('region', { name: 'To do' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show side panel, 1 other on this board' })).toBeVisible({ timeout: 10_000 })
+  await context.close()
+})
+
+test('the tab does not cover the last column menu or the board scrollbar on a phone', async ({ page }) => {
+  // Build the board on the phone too: the Add column form must stay reachable in the snapping scroller.
+  await page.setViewportSize({ width: 375, height: 800 })
+  await signUp(page, 'Phone Owner')
+  await page.getByRole('button', { name: 'Create team' }).click()
+  await page.getByLabel('Team name').fill('Phone Team')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Phone Team' }).click()
+  await page.getByRole('button', { name: 'New board' }).click()
+  await page.getByLabel('Board name').fill('Phone Board')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Phone Board' }).click()
+  await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
+  for (const name of ['Review', 'Ship']) {
+    await page.getByRole('button', { name: 'Add column' }).click()
+    await page.getByLabel('Column name').fill(name)
+    await page.getByRole('button', { name: 'Add', exact: true }).click({ timeout: 5000 })
+    await expect(page.getByRole('region', { name })).toBeVisible()
+  }
+  const scroller = page.getByTestId('board-scroller')
+  const tab = page.getByRole('button', { name: /^Show side panel/ })
+  type Box = { x: number; y: number; width: number; height: number }
+  const overlaps = (a: Box, b: Box) =>
+    a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+
+  for (const size of [
+    { width: 375, height: 800 },
+    { width: 667, height: 375 },
+  ]) {
+    await page.setViewportSize(size)
+    // The board really scrolls sideways, so there is a right end to be covered.
+    expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+    await expect.poll(() => scroller.evaluate((el) => Math.round(el.scrollLeft + el.clientWidth - el.scrollWidth))).toBe(0)
+
+    const t = (await tab.boundingBox())!
+    const s = (await scroller.boundingBox())!
+    // Sanity: the tab sits inside the scroller's box, so the comparisons below mean something.
+    expect(t.y).toBeGreaterThanOrEqual(s.y)
+    expect(t.y + t.height).toBeLessThanOrEqual(s.y + s.height)
+    expect(overlaps(t, { x: s.x, y: s.y + s.height - 24, width: s.width, height: 24 })).toBe(false)
+
+    const lastColumn = page.getByRole('main').getByRole('region').last()
+    const menu = lastColumn.getByRole('button', { name: 'Column menu' })
+    await expect(menu).toBeVisible()
+    expect(overlaps(t, (await menu.boundingBox())!)).toBe(false)
   }
 })

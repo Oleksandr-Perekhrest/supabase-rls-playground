@@ -9,25 +9,40 @@ export type LiveStore = {
   dispatch(m: LiveMessage, now: number): void
   tick(now: number): void
   clear(): void
+  getPresence(): Record<string, unknown>
+  setPresence(p: Record<string, unknown>): void
   subscribe(fn: () => void): () => void
 }
 
 // applyMessage filters on tabId only; labels are resolved by readers with useLiveMe().
 const THIS_TAB: Me = { userId: null, clientId: '', tabId: TAB_ID }
 
+const NO_PRESENCE: Record<string, unknown> = {}
+
 function createStore(): LiveStore {
   let state: SignalState = EMPTY
+  // Raw presence state from other clients: unchecked until presenceAvatars parses each entry.
+  let presence: Record<string, unknown> = NO_PRESENCE
   const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const fn of listeners) fn()
+  }
   const set = (next: SignalState) => {
     if (next === state) return
     state = next
-    for (const fn of listeners) fn()
+    notify()
   }
   return {
     get: () => state,
     dispatch: (m, now) => set(applyMessage(state, m, now, THIS_TAB)),
     tick: (now) => set(expire(state, now)),
     clear: () => set(EMPTY),
+    getPresence: () => presence,
+    setPresence(p) {
+      if (p === presence) return
+      presence = p
+      notify()
+    },
     subscribe(fn) {
       listeners.add(fn)
       return () => listeners.delete(fn)
@@ -49,10 +64,16 @@ export function liveStore(boardId: string): LiveStore {
 
 const noSubscribe = () => () => undefined
 const empty = () => EMPTY
+const noPresence = () => NO_PRESENCE
 
 export function useLiveSignals(boardId: string | null): SignalState {
   const store = boardId ? liveStore(boardId) : null
   return useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.get ?? empty)
+}
+
+export function usePresenceState(boardId: string | null): Record<string, unknown> {
+  const store = boardId ? liveStore(boardId) : null
+  return useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.getPresence ?? noPresence)
 }
 
 export function useLiveMe(): Me {

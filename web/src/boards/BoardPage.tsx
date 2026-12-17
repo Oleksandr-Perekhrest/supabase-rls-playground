@@ -24,7 +24,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { BoardLiveProvider } from '../live/BoardLiveProvider'
 import { LiveSkeleton } from '../live/LiveSkeleton'
-import { PresenceRow } from '../live/PresenceRow'
 import { addingColumns } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
 import { useLiveAction } from '../live/useLiveAction'
@@ -171,6 +170,8 @@ function BoardView({ board }: { board: Board }) {
   const members = useMembers(board.team_id)
   const memberNames = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
   const openCardId = searchParams.get('card')
+  // Create mode only for a role that may create, unless forbidden mode wants the real insert rejected.
+  const createIn = openCardId || !showAction(role, 'card.create') ? null : searchParams.get('new')
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
   const { move, moveColumn } = useBoardMutations(board.id)
@@ -402,7 +403,6 @@ function BoardView({ board }: { board: Board }) {
         <h1 title={board.name} className="min-w-0 max-w-full truncate font-sign text-3xl font-bold uppercase tracking-wide">
           {board.name}
         </h1>
-        <PresenceRow boardId={board.id} />
         {board.is_public && (
           <>
             <span className="border border-allowed px-2 py-0.5 font-sign text-sm font-semibold uppercase tracking-wider text-allowed">
@@ -565,6 +565,7 @@ function BoardView({ board }: { board: Board }) {
                 role={role}
                 memberNames={memberNames}
                 onOpenCard={(cardId) => setSearchParams({ card: cardId })}
+                onAddCard={(columnId) => setSearchParams({ new: columnId }, { replace: true })}
               />
               ),
             )}
@@ -574,7 +575,7 @@ function BoardView({ board }: { board: Board }) {
               <form
                 ref={columnFormRef}
                 onSubmit={(e) => submit(e, () => addColumn.mutate(columnName.trim()))}
-                className="w-[300px] shrink-0 space-y-2 bg-column p-3"
+                className="w-[300px] shrink-0 snap-start space-y-2 bg-column p-3"
               >
                 <label className={labelClass}>
                   Column name
@@ -623,6 +624,15 @@ function BoardView({ board }: { board: Board }) {
           board={board}
           cardId={openCardId}
           onClose={() => setSearchParams({}, { replace: true })}
+        />
+      )}
+      {createIn && (
+        <CardDialog
+          key={`new-${createIn}`}
+          board={board}
+          createIn={createIn}
+          onClose={() => setSearchParams({}, { replace: true })}
+          onCreated={(id) => setSearchParams({ card: id }, { replace: true })}
         />
       )}
     </>

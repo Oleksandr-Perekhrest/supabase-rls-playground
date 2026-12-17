@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addCard } from './cards'
 import { inviteAndJoin, signUp } from './helpers'
 
 test('board changes and activity reach another member live', async ({ page, browser }) => {
@@ -24,10 +25,7 @@ test('board changes and activity reach another member live', async ({ page, brow
   await page.goto(member.url())
   await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
 
-  const ownerTodo = page.getByRole('region', { name: 'To do' })
-  await ownerTodo.getByRole('button', { name: 'Add card' }).click()
-  await ownerTodo.getByLabel('Card title').fill('Live')
-  await ownerTodo.getByRole('button', { name: 'Add', exact: true }).click()
+  await addCard(page, 'To do', 'Live')
 
   const memberCard = member.getByRole('region', { name: 'To do' }).getByRole('button', { name: 'Live' })
   await expect(memberCard).toBeVisible()

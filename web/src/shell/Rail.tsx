@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import { ActivityFeed } from '../boards/ActivityFeed'
+import { PresenceList } from '../live/PresenceList'
 import { RlsPanel } from '../demo/RlsPanel'
 import { CrossIcon } from '../ui/icons'
 
@@ -38,6 +39,7 @@ export function Rail({
         </button>
       )}
       {panel && <RlsPanel />}
+      {boardId !== null && <PresenceList boardId={boardId} />}
       {activity && <ActivityFeed boardId={boardId} teamId={teamId} />}
     </div>
   )

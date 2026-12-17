@@ -23,6 +23,24 @@ function Icon({ size = 18, children, ...rest }: SVGProps<SVGSVGElement> & { size
 
 type P = { size?: number; className?: string }
 
+export function UserIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <rect x="8" y="3" width="8" height="8" />
+      <path d="M4 21v-4h16v4" />
+    </Icon>
+  )
+}
+
+export function GhostIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M5 21V4h14v17l-3.5-3L12 21l-3.5-3z" />
+      <path d="M9 10h.01M15 10h.01" strokeWidth={4} />
+    </Icon>
+  )
+}
+
 export function SunIcon(p: P) {
   return (
     <Icon {...p}>
@@ -56,6 +74,14 @@ export function ArrowLeftIcon(p: P) {
   )
 }
 
+export function ChevronLeftIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M15 5l-7 7 7 7" />
+    </Icon>
+  )
+}
+
 export function ChevronDownIcon(p: P) {
   return (
     <Icon {...p}>
@@ -80,10 +106,34 @@ export function CrossIcon(p: P) {
   )
 }
 
+export function PlusIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  )
+}
+
 export function GripIcon(p: P) {
   return (
     <Icon {...p}>
       <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={4} />
+    </Icon>
+  )
+}
+
+export function ExpandIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
+    </Icon>
+  )
+}
+
+export function RestoreIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7" />
     </Icon>
   )
 }

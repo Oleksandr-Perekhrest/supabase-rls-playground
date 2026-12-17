@@ -18,10 +18,34 @@ export function parsePresenceMeta(raw: unknown): PresenceMeta | null {
   return { userId, name, clientId }
 }
 
+/**
+ * How many presence chips fit on one line `width` px wide, with `gap` px between them. When not all fit,
+ * one slot goes to the "…" button that shows the rest, so the answer leaves room for it.
+ */
+export function fitChips(total: number, width: number, chip: number, gap: number): number {
+  const step = chip + gap
+  if (total * step - gap <= width) return total
+  return Math.max(0, Math.floor((width - chip) / step))
+}
+
+// Distinct valid users other than me, plus the ghosts.
+export function othersCount(state: Record<string, unknown>, ghosts: string[], me: Me): number {
+  const users = new Set<string>()
+  for (const metas of Object.values(state)) {
+    if (!Array.isArray(metas)) continue
+    for (const raw of metas) {
+      const m = parsePresenceMeta(raw)
+      if (m && m.userId !== me.userId) users.add(m.userId)
+    }
+  }
+  return users.size + ghosts.length
+}
+
 export function presenceAvatars(
   state: Record<string, unknown>,
   ghosts: string[],
   me: Me,
+  max: number = MAX_AVATARS,
 ): { shown: Avatar[]; more: number } {
   const byUser = new Map<string, { name: string; clients: Set<string> }>()
   for (const metas of Object.values(state)) {
@@ -50,5 +74,14 @@ export function presenceAvatars(
     ghost: true,
   }))
   const all = [...people, ...ghostAvatars]
-  return { shown: all.slice(0, MAX_AVATARS), more: Math.max(0, all.length - MAX_AVATARS) }
+  return { shown: all.slice(0, max), more: Math.max(0, all.length - max) }
 }
+
+// Row and chip name, shared by the rail list and the public header row.
+export const avatarLabel = (a: Avatar) =>
+  a.self ? 'You' : a.ghost ? `${a.name} (ghost)` : a.count > 1 ? `${a.name} ×${a.count}` : a.name
+
+export const CHIP_PX = 32 // PresenceChip is size-8
+
+export const chipBorder = (a: { self: boolean; ghost: boolean }) =>
+  a.self ? 'border-live' : a.ghost ? 'border-dashed border-line' : 'border-line'
