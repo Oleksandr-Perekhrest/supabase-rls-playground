@@ -1,14 +1,21 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
+import { COMMENT_IDLE_MS } from '../live/protocol'
+import { typingOn } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
+import { useLiveAction } from '../live/useLiveAction'
 import type { Role } from '../lib/types'
+import { useMediaQuery } from '../shell/useMediaQuery'
 import { useMembers } from '../teams/api'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { addComment, deleteComment, editComment, useComments } from './api'
 
-export function Comments({ cardId, teamId, boardId, role }: { cardId: string; teamId: string; boardId: string; role: Role | null }) {
+type Props = { cardId: string; cardTitle: string; teamId: string; boardId: string; role: Role | null }
+
+export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   const { user } = useAuth()
   const showAction = useShowAction()
   const qc = useQueryClient()
@@ -17,6 +24,35 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
   const [body, setBody] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const liveComment = useLiveAction('card.comment', { idleMs: COMMENT_IDLE_MS })
+  const typing = typingOn(useLiveSignals(boardId), cardId, useLiveMe())
+
+  // Comments that other people added since the list first loaded slide in; the first load and my own do not.
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const seen = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  useEffect(() => {
+    if (!comments.data) return
+    const before = seen.current
+    seen.current = new Set(comments.data.map((c) => c.id))
+    if (!before || reduceMotion) return
+    const added = comments.data.filter((c) => !before.has(c.id) && c.author_id !== user?.id).map((c) => c.id)
+    if (added.length === 0) return
+    setFresh((s) => new Set([...s, ...added]))
+    const timer = setTimeout(() => {
+      timers.current.delete(timer)
+      setFresh((s) => new Set([...s].filter((id) => !added.includes(id))))
+    }, 350)
+    timers.current.add(timer)
+  }, [comments.data, reduceMotion, user?.id])
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const t of pending) clearTimeout(t)
+      pending.clear()
+    }
+  }, [])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['comments', cardId] })
   const add = useMutation({
@@ -45,7 +81,17 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
 
   function onAdd(e: FormEvent) {
     e.preventDefault()
+    liveComment.end()
     add.mutate(body.trim())
+  }
+  function onBodyChange(value: string) {
+    setBody(value)
+    if (value === '') {
+      liveComment.end()
+      return
+    }
+    liveComment.start({ cardId, title: cardTitle })
+    liveComment.touch()
   }
   function onEdit(e: FormEvent, id: string) {
     e.preventDefault()
@@ -56,11 +102,16 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
     <section role="region" aria-label="Comments" className="space-y-3">
       <h3 className={signLabelClass}>Comments</h3>
       <ErrorBanner error={comments.error ?? add.error ?? edit.error ?? remove.error} />
+      {typing.length > 0 && (
+        <p data-testid="live-typing" className="font-body text-sm text-live-ink">
+          {typing.join(', ')} {typing.length > 1 ? 'are' : 'is'} typing…
+        </p>
+      )}
       <ul className="space-y-2">
         {comments.data?.map((c) => {
           const isAuthor = c.author_id === user?.id
           return (
-            <li key={c.id} className="border border-line p-2 font-body text-sm">
+            <li key={c.id} className={`border border-line p-2 font-body text-sm ${fresh.has(c.id) ? 'motion-comment' : ''}`}>
               <div className="font-sign text-xs font-semibold uppercase tracking-wider text-muted">{names.get(c.author_id) ?? 'Former member'}</div>
               {editingId === c.id ? (
                 <form onSubmit={(e) => onEdit(e, c.id)} className="space-y-2">
@@ -121,7 +172,7 @@ export function Comments({ cardId, teamId, boardId, role }: { cardId: string; te
             <textarea
               required
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => onBodyChange(e.target.value)}
               className={`${fieldClass} mt-1`}
             />
           </label>

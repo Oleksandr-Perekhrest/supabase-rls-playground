@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   closestCenter,
@@ -22,6 +22,13 @@ import {
 import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { BoardLiveProvider } from '../live/BoardLiveProvider'
+import { LiveSkeleton } from '../live/LiveSkeleton'
+import { PresenceRow } from '../live/PresenceRow'
+import { addingColumns } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
+import { useLiveAction } from '../live/useLiveAction'
+import { goneItem, markOwn, useCardMotion, useColumnMotion } from '../live/useResultMotion'
 import { useShowAction } from '../demo/prefs'
 import { useMediaQuery } from '../shell/useMediaQuery'
 import { makeAnnouncements, screenReaderInstructions } from './announcements'
@@ -57,7 +64,6 @@ import {
   toLists,
   type Lists,
 } from './moves'
-import { useBoardRealtime } from './useBoardRealtime'
 
 type CollisionArgs = Parameters<CollisionDetection>[0]
 
@@ -136,8 +142,23 @@ export function BoardPage() {
     <main className="flex h-full min-w-0 flex-col gap-4 p-6">
       <ErrorBanner error={board.error} />
       {board.data === null && <p>Board not found, or you do not have access.</p>}
-      {board.data && <BoardView board={board.data} />}
+      {board.data && (
+        <MemberLiveProvider board={board.data}>
+          <BoardView key={board.data.id} board={board.data} />
+        </MemberLiveProvider>
+      )}
     </main>
+  )
+}
+
+// Only team members may send or track on a board's live channel (board_live_send); a signed-in
+// outsider on a public board listens like an anonymous visitor.
+function MemberLiveProvider({ board, children }: { board: Board; children: ReactNode }) {
+  const role = useMyRole(board.team_id)
+  return (
+    <BoardLiveProvider boardId={board.id} receiveOnly={role === null}>
+      {children}
+    </BoardLiveProvider>
   )
 }
 
@@ -147,13 +168,14 @@ function BoardView({ board }: { board: Board }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
-  useBoardRealtime(board.id)
   const members = useMembers(board.team_id)
   const memberNames = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
   const openCardId = searchParams.get('card')
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
   const { move, moveColumn } = useBoardMutations(board.id)
+  const cardMotion = useCardMotion(board.id, cards.data)
+  const columnMotion = useColumnMotion(board.id, columns.data)
   const [activeId, setActiveId] = useState<string | null>(null)
   // The drag draft: local column order while a card is dragged. Server data applies on drop or cancel.
   const [draft, setDraftState] = useState<Lists | null>(null)
@@ -172,6 +194,16 @@ function BoardView({ board }: { board: Board }) {
   const [name, setName] = useState(board.name)
   const [addingColumn, setAddingColumn] = useState(false)
   const [columnName, setColumnName] = useState('')
+  const signals = useLiveSignals(board.id)
+  const me = useLiveMe()
+  const columnSkeletons = addingColumns(signals, me)
+  const addColumnLive = useLiveAction('column.add')
+  const cardMoveLive = useLiveAction('card.move')
+  const columnMoveLive = useLiveAction('column.move')
+  useEffect(() => {
+    if (addingColumn) addColumnLive.start({})
+    else addColumnLive.end()
+  }, [addingColumn, addColumnLive])
 
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const sensors = useSensors(
@@ -240,6 +272,8 @@ function BoardView({ board }: { board: Board }) {
   }
 
   function endDrag() {
+    cardMoveLive.end()
+    columnMoveLive.end()
     setActiveId(null)
     setDraft(null)
     lastOver.current = null
@@ -248,6 +282,12 @@ function BoardView({ board }: { board: Board }) {
   function onDragStart(e: DragStartEvent) {
     lastOver.current = null
     setActiveId(String(e.active.id))
+    const dragged = String(e.active.id)
+    if (e.active.data.current?.type === 'column') {
+      columnMoveLive.start({ columnId: dragged, title: columns.data?.find((c) => c.id === dragged)?.name })
+    } else {
+      cardMoveLive.start({ cardId: dragged, title: cards.data?.find((c) => c.id === dragged)?.title })
+    }
     if (e.active.data.current?.type === 'card' && cards.data && columns.data) {
       setDraft(toLists(cards.data, columns.data.map((c) => c.id)))
     }
@@ -275,6 +315,7 @@ function BoardView({ board }: { board: Board }) {
     const position = planColumnMove(columns.data, id, String(over.id))
     if (position === null) return
     const from = columns.data.find((c) => c.id === id)!.position
+    markOwn(board.id, id)
     // Synchronous, like a card drop: the columns must not flash back to the old order.
     qc.setQueryData<Column[]>(['columns', board.id], (old) => old && applyColumnMove(old, id, position))
     moveColumn.mutate({ columnId: id, position, from })
@@ -306,6 +347,7 @@ function BoardView({ board }: { board: Board }) {
         // dropPlan found the card in cards.data. Its server place is the rollback target.
         const moved = cards.data.find((c) => c.id === id)!
         const from = { columnId: moved.column_id, position: moved.position }
+        markOwn(board.id, id) // before the cache write: the diff runs right after it
         // Synchronous, before the draft clears: onMutate awaits cancelQueries, which would flash the old order.
         qc.setQueryData<Card[]>(['cards', board.id], (old) => old && applyMove(old, id, plan.columnId, plan.position))
         move.mutate({ cardId: id, columnId: plan.columnId, position: plan.position, from })
@@ -346,6 +388,13 @@ function BoardView({ board }: { board: Board }) {
     draft
       ? (draft[columnId] ?? []).flatMap((cardId) => byId.get(cardId) ?? [])
       : cardsInColumn(cards.data ?? [], columnId)
+  // Columns others just deleted stay in their slot while they collapse.
+  const goneColumns = [...columnMotion]
+    .filter(([, kind]) => kind === 'deleted')
+    .flatMap(([id]) => goneItem<Column>(id) ?? [])
+  const columnIds = new Set(columns.data?.map((c) => c.id))
+  const columnsWithGone =
+    goneColumns.length === 0 ? (columns.data ?? []) : [...(columns.data ?? []), ...goneColumns].sort((a, b) => a.position - b.position)
   const nameOf = (id: string | null) => (id ? (memberNames.get(id) ?? 'Former member') : null)
   return (
     <>
@@ -353,6 +402,7 @@ function BoardView({ board }: { board: Board }) {
         <h1 title={board.name} className="min-w-0 max-w-full truncate font-sign text-3xl font-bold uppercase tracking-wide">
           {board.name}
         </h1>
+        <PresenceRow boardId={board.id} />
         {board.is_public && (
           <>
             <span className="border border-allowed px-2 py-0.5 font-sign text-sm font-semibold uppercase tracking-wider text-allowed">
@@ -495,17 +545,29 @@ function BoardView({ board }: { board: Board }) {
               <div key={i} aria-hidden="true" className="h-40 w-[300px] shrink-0 animate-pulse bg-column" />
             ))}
           <SortableContext items={columns.data?.map((c) => c.id) ?? []} strategy={horizontalListSortingStrategy}>
-            {columns.data?.map((column) => (
+            {columnsWithGone.map((column) =>
+              !columnIds.has(column.id) ? (
+                <div
+                  key={column.id}
+                  aria-hidden="true"
+                  className="motion-column-deleted h-40 w-[300px] shrink-0 bg-column px-2 py-1 font-sign text-base font-bold uppercase tracking-wider text-column-head-ink"
+                >
+                  <span className="block truncate bg-column-head">{column.name}</span>
+                </div>
+              ) : (
               <ColumnView
                 key={column.id}
                 boardId={board.id}
                 column={column}
                 cards={columnCards(column.id)}
+                cardMotion={cardMotion}
+                motion={columnMotion.get(column.id)}
                 role={role}
                 memberNames={memberNames}
                 onOpenCard={(cardId) => setSearchParams({ card: cardId })}
               />
-            ))}
+              ),
+            )}
           </SortableContext>
           {showAction(role, 'column.create') &&
             (addingColumn ? (
@@ -535,6 +597,9 @@ function BoardView({ board }: { board: Board }) {
                 </div>
               </form>
             ) : null)}
+          {columnSkeletons.map((label, i) => (
+            <LiveSkeleton key={`${label}-${i}`} label={label} verb="adding a column" column />
+          ))}
         </div>
         </div>
         <DragOverlay dropAnimation={reduceMotion ? null : undefined}>

@@ -5,6 +5,12 @@ import { useBoard, useCards, useColumns, type Board, type Card } from '../boards
 import { cardsInColumn } from '../boards/moves'
 import { useComments } from '../cards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
+import { BoardLiveProvider } from '../live/BoardLiveProvider'
+import { LiveSkeleton } from '../live/LiveSkeleton'
+import { LiveTag } from '../live/LiveTag'
+import { PresenceRow } from '../live/PresenceRow'
+import { addingCards, addingColumns, cardTag, columnTag } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
 import { Modal } from '../ui/Modal'
 import { CardFace } from '../boards/CardFace'
 import { buttonClass, signLabelClass } from '../ui/styles'
@@ -74,6 +80,14 @@ export function PublicBoardPage() {
 }
 
 function PublicBoardView({ board }: { board: Board }) {
+  return (
+    <BoardLiveProvider boardId={board.id} receiveOnly>
+      <PublicBoardContent board={board} />
+    </BoardLiveProvider>
+  )
+}
+
+function PublicBoardContent({ board }: { board: Board }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
@@ -81,9 +95,13 @@ function PublicBoardView({ board }: { board: Board }) {
   const assigneeIds = (cards.data ?? []).flatMap((c) => (c.assignee_id ? [c.assignee_id] : []))
   const names = usePublicProfiles(assigneeIds)
   const openCard = cards.data?.find((c) => c.id === openCardId)
+  const signals = useLiveSignals(board.id)
+  const me = useLiveMe()
+  const columnSkeletons = addingColumns(signals, me)
   return (
     <>
       <h1 title={board.name} className="truncate font-sign text-3xl font-bold uppercase tracking-wide">{board.name}</h1>
+      <PresenceRow boardId={board.id} />
       <ErrorBanner error={columns.error ?? cards.error ?? names.error} />
       <div className="flex items-start gap-4 overflow-x-auto pb-4">
         {columns.data?.map((column) => (
@@ -103,8 +121,11 @@ function PublicBoardView({ board }: { board: Board }) {
                 </span>
               </div>
             </div>
+            <ColumnLiveTag tag={columnTag(signals, column.id, me)} />
             <ul className="flex flex-col gap-2 p-2">
-              {cardsInColumn(cards.data ?? [], column.id).map((card) => (
+              {cardsInColumn(cards.data ?? [], column.id).map((card) => {
+                const tag = cardTag(signals, card.id, me)
+                return (
                 <li key={card.id}>
                   <button
                     type="button"
@@ -124,10 +145,20 @@ function PublicBoardView({ board }: { board: Board }) {
                       }
                     />
                   </button>
+                  {tag && <LiveTag tag={tag} />}
+                </li>
+                )
+              })}
+              {addingCards(signals, column.id, me).map((label, i) => (
+                <li key={`${label}-${i}`}>
+                  <LiveSkeleton label={label} verb="adding a card" />
                 </li>
               ))}
             </ul>
           </section>
+        ))}
+        {columnSkeletons.map((label, i) => (
+          <LiveSkeleton key={`${label}-${i}`} label={label} verb="adding a column" column />
         ))}
       </div>
       {openCardId && cards.data && (
@@ -140,6 +171,10 @@ function PublicBoardView({ board }: { board: Board }) {
       )}
     </>
   )
+}
+
+function ColumnLiveTag({ tag }: { tag: ReturnType<typeof columnTag> }) {
+  return tag ? <LiveTag tag={tag} /> : null
 }
 
 function PublicCardDialog({ card, assignee, onClose }: { card: Card | undefined; assignee: ReactNode; onClose: () => void }) {

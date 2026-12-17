@@ -1,17 +1,27 @@
+import { useRef } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Card } from './api'
+import type { CardChange } from '../live/changes'
+import { LiveTag } from '../live/LiveTag'
+import { useFlip } from '../live/useResultMotion'
+import { cardTag } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
 import { CardFace } from './CardFace'
 
 export function CardTile({
+  boardId,
   card,
   disabled,
   assigneeName,
+  motion,
   onOpen,
 }: {
+  boardId: string
   card: Card
   disabled: boolean
   assigneeName: string | null
+  motion?: CardChange['kind']
   onOpen: () => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -19,8 +29,12 @@ export function CardTile({
     data: { type: 'card', columnId: card.column_id },
     disabled,
   })
+  const liRef = useRef<HTMLLIElement>(null)
+  useFlip(liRef, card.id, motion === 'moved', true)
+  const me = useLiveMe()
+  const tag = cardTag(useLiveSignals(boardId), card.id, me)
   return (
-    <li>
+    <li ref={liRef} className={motion && motion !== 'moved' ? `motion-${motion}` : undefined}>
       <button
         type="button"
         ref={setNodeRef}
@@ -34,9 +48,14 @@ export function CardTile({
         }`}
       >
         <span className={`block ${isDragging ? 'opacity-0' : ''}`}>
-          <CardFace title={card.title} assigneeName={assigneeName} />
+          <CardFace
+            title={card.title}
+            assigneeName={assigneeName}
+            live={tag ? (tag.denied ? 'denied' : 'live') : undefined}
+          />
         </span>
       </button>
+      {tag && <LiveTag tag={tag} />}
     </li>
   )
 }

@@ -28,7 +28,7 @@ export function LandingPage() {
   const linkClass = 'text-accent-ink underline underline-offset-2 hover:brightness-110'
   const seen = [
     { text: 'RLS rejects or filters real requests.', href: `${REPO}#how-authorization-works` },
-    { text: 'Ghosts work the board every few minutes.', href: `${REPO}#try-it` },
+    { text: 'Ghosts work the board every minute.', href: `${REPO}#try-it` },
     { text: 'The shared world resets daily at 03:01 UTC.', href: `${REPO}#try-it` },
   ]
 

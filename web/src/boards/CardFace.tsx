@@ -1,16 +1,22 @@
 import type { ReactNode } from 'react'
 
+const LIVE_CLASS = {
+  none: 'border-line',
+  live: 'border-live outline outline-2 outline-live',
+  denied: 'border-rejected outline outline-2 outline-rejected',
+}
+
 type Props = {
   title: string
   assigneeName: string | null
   avatar?: ReactNode
-  live?: { actor: string; verb: string }
+  live?: 'live' | 'denied'
 }
 
 export function CardFace({ title, assigneeName, avatar, live }: Props) {
   return (
     <span
-      className={`flex w-full min-w-0 border-l-4 bg-surface text-ink-card ${live ? 'border-live outline outline-2 outline-live' : 'border-line'}`}
+      className={`flex w-full min-w-0 border-l-4 bg-surface text-ink-card ${LIVE_CLASS[live ?? 'none']}`}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
         <span title={title} className="line-clamp-3 min-w-0 break-words font-body text-sm font-semibold">
@@ -27,11 +33,6 @@ export function CardFace({ title, assigneeName, avatar, live }: Props) {
               <span className="min-w-0 truncate">{assigneeName}</span>
             </span>
           ))}
-        {live && (
-          <span className="font-sign text-xs font-semibold uppercase tracking-wider text-live-ink">
-            {`${live.actor} is ${live.verb}`}
-          </span>
-        )}
       </span>
     </span>
   )

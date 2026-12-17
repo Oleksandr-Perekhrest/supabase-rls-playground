@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 
-function loadEnv(): Record<string, string> {
+export function loadEnv(): Record<string, string> {
   const out: Record<string, string> = {}
   for (const line of readFileSync(new URL('../.env.test.local', import.meta.url), 'utf8').split('\n')) {
     const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim())

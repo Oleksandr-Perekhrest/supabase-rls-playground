@@ -260,6 +260,11 @@ isOneToOne: false
             "accept_invite":
 { Args: { "p_token": string,"p_user_id": string }; Returns: string
                            },
+"board_ghosts":
+{ Args: { "p_board_id": string }; Returns: {
+              "display_name": string
+            }[]
+                           },
 "create_team":
 { Args: { "p_name": string }; Returns: string
                            },

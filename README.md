@@ -22,10 +22,12 @@ with Terraform), and everything stays on free tiers.
   [`supabase/migrations/`](supabase/migrations/) (helpers in
   [`20261214000200_private_helpers.sql`](supabase/migrations/20261214000200_private_helpers.sql)) and
   pgTAP tests for each role in [`supabase/tests/database/`](supabase/tests/database/).
-- **Realtime**: Postgres Changes on cards, columns, comments and the activity feed
+- **Realtime**: Postgres Changes on cards, columns, comments and the activity feed, plus live
+  activity signals and presence, all on one private channel per board
   ([`20261214001000_realtime.sql`](supabase/migrations/20261214001000_realtime.sql),
-  [`web/src/boards/useBoardRealtime.ts`](web/src/boards/useBoardRealtime.ts)). Realtime applies RLS, so
-  Eve never receives events from Acme's private boards.
+  [`20261216000200_live_board.sql`](supabase/migrations/20261216000200_live_board.sql),
+  [`web/src/live/BoardLiveProvider.tsx`](web/src/live/BoardLiveProvider.tsx)). Realtime applies RLS, so
+  Eve never receives events from Acme's private boards. See [Realtime Authorization](#realtime-authorization).
 - **Storage**: a private `card-attachments` bucket with team- and role-scoped policies
   ([`20261214000500_storage.sql`](supabase/migrations/20261214000500_storage.sql),
   [`web/src/cards/attachmentsApi.ts`](web/src/cards/attachmentsApi.ts)).
@@ -33,7 +35,7 @@ with Terraform), and everything stays on free tiers.
   [`demo-login`](supabase/functions/demo-login/index.ts),
   [`ghost-tick`](supabase/functions/ghost-tick/index.ts) and
   [`reset-demo`](supabase/functions/reset-demo/index.ts).
-- **pg_cron**: the ghosts every 3 minutes and the daily reset, called through `pg_net`
+- **pg_cron**: the ghosts every minute and the daily reset, called through `pg_net`
   ([`20261214001300_cron.sql`](supabase/migrations/20261214001300_cron.sql)).
 
 ## Try it
@@ -53,7 +55,7 @@ Open the live demo and pick a demo user on the landing page. No signup needed.
   delivers their changes to her tab.
 - **Public boards**: "View a public demo board" on the landing page opens Acme's "Public Roadmap"
   logged out, read-only. This is RLS for the `anon` role.
-- **Ghosts**: every 3 minutes Dan (member) or Olena (viewer) acts on the demo board as a normal user.
+- **Ghosts**: every minute Dan (member) or Olena (viewer) acts on the demo board as a normal user.
   Olena only attempts edits, and the activity feed shows "Olena tried to … — denied by RLS".
 - **Daily reset**: the shared demo world is wiped and reseeded every day at 03:01 UTC. Your own
   teams (after a regular signup) are never touched.
@@ -124,6 +126,30 @@ This table is generated from the `pg_policy` comments in the database
 | storage.objects | insert | Owners and members can upload attachments to a card that belongs to the team in the path; paths must be exactly {team_uuid}/{card_uuid}/file with canonical lowercase uuids. | `card_attachments_insert` |
 | storage.objects | select | Team members can read attachments under their team's folder. | `card_attachments_select` |
 <!-- rls-policies:end -->
+
+## Realtime Authorization
+
+Each board has one private Realtime channel, topic `board:<board uuid>`. Realtime checks who may
+join and send against RLS policies on `realtime.messages`
+([`20261216000200_live_board.sql`](supabase/migrations/20261216000200_live_board.sql)):
+
+- `board_live_receive` (select, anon and signed in): anyone who can read the board can join and
+  hear its Postgres Changes, live signals and presence. Outsiders, and anon on a private board, get
+  `CHANNEL_ERROR`. A public (non-private) channel with the same topic hears nothing.
+- `board_live_send` (insert, signed in only): only members of the board's team (owner, member or
+  viewer) can send broadcast and presence on it. Signed-in outsiders and anon on a public board can
+  listen but not send, so they cannot post signals under someone else's name to the team's viewers.
+
+Live signals ("Bob is editing") are cosmetic. The sender declares its own name in the payload,
+nothing checks it beyond team membership, so a member could pick another member's name. They never authorize
+anything: every real change still goes through the table policies above. The ghost avatars in the
+board header come from the `board_ghosts` RPC (the board's ghost members), not from real presence.
+
+On a public board, the team members' display names appear in live signals and in the presence row for
+everyone who can read the board, signed-out visitors included. Names are chosen by the user and are
+cosmetic, but they are visible (assignee names on public boards already are).
+
+Tests: [`web/tests/integration/live-channel.test.ts`](web/tests/integration/live-channel.test.ts).
 
 ## Rules that are not RLS
 
@@ -301,11 +327,12 @@ Everything below stays on free tiers.
 
 | Item | Expected usage | Limit |
 |---|---|---|
-| Ghost Edge Function calls | ~15k/month (every 3 min) | 500k |
+| Ghost Edge Function calls | ~43k/month (every minute) | 500k |
 | Other Edge Function calls | low thousands | — |
 | DB size | < 50 MB (reset daily) | 500 MB |
 | Storage | < 100 MB (1 MB cap, reset daily) | 1 GB |
-| Realtime connections | handful | 200 |
+| Realtime connections | handful | 200 concurrent peak |
+| Realtime messages | ~0.2M/month from ghosts (about 4 per minute, plus a few per visitor) | 2M/month (also 100 messages/s) |
 | CloudFront | ≪ 1 GB/month | 1 TB always free |
 | S3 | few MB | pennies (credits, then Paid plan) |
 

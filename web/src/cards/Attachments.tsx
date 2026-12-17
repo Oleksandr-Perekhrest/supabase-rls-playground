@@ -3,6 +3,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { validateAttachment } from '../lib/attachments'
 import { useShowAction } from '../demo/prefs'
+import { uploadingOn } from '../live/signals'
+import { useLiveMe, useLiveSignals } from '../live/store'
+import { useLiveAction } from '../live/useLiveAction'
 import type { Role } from '../lib/types'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { deleteAttachment, uploadAttachment, useAttachments } from './attachmentsApi'
@@ -14,12 +17,15 @@ export function Attachments({ cardId, teamId, boardId, role }: Props) {
   const showAction = useShowAction()
   const list = useAttachments(teamId, cardId)
   const [validationError, setValidationError] = useState<string | null>(null)
+  const liveUpload = useLiveAction('card.upload')
+  const uploading = uploadingOn(useLiveSignals(boardId), cardId, useLiveMe())
   const refresh = () => qc.invalidateQueries({ queryKey: ['attachments', cardId] })
 
   const upload = useMutation({
     mutationFn: (file: File) => uploadAttachment(teamId, cardId, file),
     meta: { action: 'attachment.upload', boardId },
     onSuccess: refresh,
+    onSettled: () => liveUpload.end(),
   })
   const remove = useMutation({
     mutationFn: (name: string) => deleteAttachment(teamId, cardId, name),
@@ -35,7 +41,10 @@ export function Attachments({ cardId, teamId, boardId, role }: Props) {
     upload.reset()
     const problem = validateAttachment(file)
     setValidationError(problem)
-    if (problem === null) upload.mutate(file)
+    if (problem === null) {
+      liveUpload.start({ cardId })
+      upload.mutate(file)
+    }
   }
 
   // Storage list() returns no owner (verified against Storage in the local stack), so Delete is shown
@@ -45,6 +54,11 @@ export function Attachments({ cardId, teamId, boardId, role }: Props) {
   return (
     <section role="region" aria-label="Attachments" className="space-y-2">
       <h3 className={signLabelClass}>Attachments</h3>
+      {uploading.length > 0 && (
+        <p data-testid="live-typing" className="font-body text-sm text-live-ink">
+          {uploading.join(', ')} {uploading.length > 1 ? 'are' : 'is'} uploading a file…
+        </p>
+      )}
       {list.data?.length === 0 && <p className="font-body text-sm text-muted">No attachments yet.</p>}
       <ul className="space-y-1">
         {list.data?.map((a) => (

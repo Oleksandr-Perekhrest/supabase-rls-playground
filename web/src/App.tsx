@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { FreshQueryClient } from './lib/queryClient'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppLayout } from './auth/AppLayout'
 import { AuthProvider } from './auth/AuthProvider'
@@ -16,7 +17,7 @@ import { TeamPage } from './teams/TeamPage'
 import { TeamSettingsPage } from './teams/TeamSettingsPage'
 import { TeamsPage } from './teams/TeamsPage'
 
-const queryClient: QueryClient = new QueryClient({
+const queryClient: QueryClient = new FreshQueryClient({
   mutationCache: createMutationCache(() => queryClient),
   defaultOptions: { queries: { retry: false } },
 })

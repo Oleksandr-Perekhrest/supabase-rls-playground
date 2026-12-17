@@ -1,7 +1,9 @@
 // Tests that act on the shared demo world (ghost actions, the daily reset). They live in one file
 // so Vitest runs them sequentially. They create data with unique suffixes and never assume
 // seeded counts. Note: running this file resets the local demo world.
-import { beforeAll, describe, expect, it } from 'vitest'
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { parseLiveMessage, type LiveMessage } from '../../src/live/protocol'
 import { admin, createTeamWithBoard, createUser, demoClient, invokeCron, invokeDemoLogin } from './helpers'
 
 const BUCKET = 'card-attachments'
@@ -90,7 +92,7 @@ describe('ghost-tick', () => {
 
   it("olena's move is denied and logged", async () => {
     const before = await demoCards()
-    const res = await invokeCron('ghost-tick', { ghost: 'olena', action: 'attempt_move' })
+    const res = await invokeCron('ghost-tick', { ghost: 'olena', action: 'attempt_move', delay_ms: 0 })
     expect(res.status).toBe(200)
     const tick = res.body as Tick
     expect(tick).toMatchObject({ ghost: 'olena', action: 'attempt_move', outcome: 'denied' })
@@ -113,7 +115,7 @@ describe('ghost-tick', () => {
 
   it("olena's edit is denied", async () => {
     const before = await demoCards()
-    const res = await invokeCron('ghost-tick', { ghost: 'olena', action: 'attempt_edit' })
+    const res = await invokeCron('ghost-tick', { ghost: 'olena', action: 'attempt_edit', delay_ms: 0 })
     expect(res.status).toBe(200)
     const tick = res.body as Tick
     expect(tick).toMatchObject({ ghost: 'olena', action: 'attempt_edit', outcome: 'denied' })
@@ -135,7 +137,7 @@ describe('ghost-tick', () => {
   }, 60_000)
 
   it('dan moves a card', async () => {
-    const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'move' })
+    const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'move', delay_ms: 0 })
     expect(res.status).toBe(200)
     const tick = res.body as Tick
     expect(tick).toMatchObject({ ghost: 'dan', action: 'move', outcome: 'done' })
@@ -158,7 +160,7 @@ describe('ghost-tick', () => {
   }, 60_000)
 
   it('dan comments', async () => {
-    const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'comment' })
+    const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'comment', delay_ms: 0 })
     expect(res.status).toBe(200)
     const tick = res.body as Tick
     expect(tick).toMatchObject({ ghost: 'dan', action: 'comment', outcome: 'done' })
@@ -171,7 +173,7 @@ describe('ghost-tick', () => {
   it('dan keeps his cards capped', async () => {
     const created: string[] = []
     for (let i = 0; i < 6; i++) {
-      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create' })
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0 })
       expect(res.status).toBe(200)
       expect(res.body).toMatchObject({ ghost: 'dan', action: 'create', outcome: 'done' })
       created.push((res.body as Tick).card_id!)
@@ -190,11 +192,201 @@ describe('ghost-tick', () => {
     expect(own.count).toBe(5)
   }, 60_000)
 
+  it('dan keeps his cards capped across boards when a tick names one board', async () => {
+    // Dan's boards are the demo boards that have columns he can see (Acme's two boards).
+    const cols = await admin.from('columns').select('board_id').in('board_id', await demoBoardIds())
+    expect(cols.error).toBeNull()
+    const boards = [...new Set(cols.data!.map((c) => c.board_id))]
+    const ghostBoards: string[] = []
+    for (const id of boards) {
+      const probe = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: id })
+      if (probe.status === 200) ghostBoards.push(id)
+    }
+    expect(ghostBoards.length).toBeGreaterThanOrEqual(2)
+    // Fill board A, then create on board B only: the cap must still count board A.
+    for (let i = 0; i < 6; i++) {
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: ghostBoards[0] })
+      expect(res.body).toMatchObject({ outcome: 'done' })
+    }
+    for (let i = 0; i < 3; i++) {
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: ghostBoards[1] })
+      expect(res.body).toMatchObject({ outcome: 'done' })
+    }
+    const own = await admin
+      .from('cards')
+      .select('id', { count: 'exact', head: true })
+      .eq('created_by', danId)
+      .in('board_id', await demoBoardIds())
+    expect(own.error).toBeNull()
+    expect(own.count).toBe(5)
+  }, 90_000)
+
   it('random tick works', async () => {
-    const res = await invokeCron('ghost-tick')
+    const res = await invokeCron('ghost-tick', { delay_ms: 0 })
     expect(res.status).toBe(200)
     expect(['done', 'denied', 'skipped']).toContain((res.body as Tick).outcome)
   }, 60_000)
+
+  describe('announcements', () => {
+    let bob: SupabaseClient
+    let channels: RealtimeChannel[] = []
+    const heard: { msg: LiveMessage; at: number; onHear?: () => void }[] = []
+    let onMessage: ((msg: LiveMessage) => void) | null = null
+
+    beforeAll(async () => {
+      bob = await demoClient('bob')
+      const { data } = await bob.auth.getSession()
+      await bob.realtime.setAuth(data.session!.access_token)
+      // Bob reads the Acme boards only; Eve's board would refuse the join.
+      const boards = await bob.from('boards').select('id').in('id', await demoBoardIds())
+      expect(boards.error).toBeNull()
+      expect(boards.data!.length).toBeGreaterThan(0)
+      for (const b of boards.data!) {
+        const ch = bob.channel(`board:${b.id}`, { config: { private: true, broadcast: { self: false } } })
+        ch.on('broadcast', { event: 'live' }, (m) => {
+          const msg = parseLiveMessage(m.payload)
+          expect(msg).not.toBeNull()
+          if (!msg) return
+          heard.push({ msg, at: Date.now() })
+          onMessage?.(msg)
+        })
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('join timeout')), 10_000)
+          ch.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              clearTimeout(timer)
+              resolve()
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+              clearTimeout(timer)
+              reject(new Error(`join ${status}`))
+            }
+          })
+        })
+        channels.push(ch)
+      }
+    })
+
+    afterAll(async () => {
+      onMessage = null
+      await Promise.all(channels.map((c) => bob.removeChannel(c)))
+      channels = []
+    })
+
+    // The messages of this tick only: cron ghosts also run on this board, so everything is filtered
+    // by the sid of the first start after `since` that targets the card the tick reported.
+    async function tickMessages(card_id: string, userId: string, since: number): Promise<LiveMessage[]> {
+      // Ends can trail the HTTP response by a few ms.
+      await new Promise((r) => setTimeout(r, 500))
+      const start = heard.find(
+        (h) =>
+          h.at >= since &&
+          h.msg.phase === 'start' &&
+          h.msg.actor.userId === userId &&
+          h.msg.target.cardId === card_id,
+      )
+      expect(start).toBeDefined()
+      return heard.filter((h) => h.msg.sid === start!.msg.sid).map((h) => h.msg)
+    }
+
+    it('announces a comment before it lands, then ends the signal', async () => {
+      const startedAt = Date.now()
+      // Per sid, the comment count taken while the ghost is still waiting after announcing.
+      const countsAtStart = new Map<string, Promise<number>>()
+      onMessage = (msg) => {
+        if (msg.phase !== 'start' || msg.kind !== 'card.comment' || msg.actor.userId !== danId) return
+        countsAtStart.set(
+          msg.sid,
+          Promise.resolve(
+            admin
+              .from('card_comments')
+              .select('id', { count: 'exact', head: true })
+              .eq('card_id', msg.target.cardId!)
+              .eq('author_id', danId),
+          ).then((r) => r.count ?? 0),
+        )
+      }
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'comment', delay_ms: 1500 })
+      onMessage = null
+      expect(res.status).toBe(200)
+      const tick = res.body as Tick
+      expect(tick).toMatchObject({ ghost: 'dan', action: 'comment', outcome: 'done' })
+
+      const msgs = await tickMessages(tick.card_id!, danId, startedAt)
+      const sid = msgs[0]!.sid
+      const mine = msgs
+      expect(mine[0]).toMatchObject({ phase: 'start', kind: 'card.comment' })
+      expect(mine[0]!.actor).toMatchObject({ ghost: true, clientId: 'ghost:dan', tabId: 'ghost:dan' })
+      expect(mine[mine.length - 1]!.phase).toBe('end')
+      const startCount = await countsAtStart.get(sid)
+      expect(startCount).toBeDefined()
+      const after = await admin
+        .from('card_comments')
+        .select('id', { count: 'exact', head: true })
+        .eq('card_id', tick.card_id!)
+        .eq('author_id', danId)
+      expect(after.count!).toBe(startCount! + 1)
+    }, 60_000)
+
+    it("ends Olena's attempt with denied", async () => {
+      const startedAt = Date.now()
+      const res = await invokeCron('ghost-tick', { ghost: 'olena', action: 'attempt_edit', delay_ms: 500 })
+      expect(res.status).toBe(200)
+      const tick = res.body as Tick
+      expect(tick).toMatchObject({ ghost: 'olena', action: 'attempt_edit', outcome: 'denied' })
+
+      const msgs = await tickMessages(tick.card_id!, olenaId, startedAt)
+      expect(msgs.map((m) => m.phase)).toEqual(['start', 'denied'])
+      expect(new Set(msgs.map((m) => m.sid)).size).toBe(1)
+      expect(msgs[0]!.kind).toBe('card.edit')
+    }, 60_000)
+
+    it('beats while it waits', async () => {
+      const startedAt = Date.now()
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'move', delay_ms: 7000 })
+      expect(res.status).toBe(200)
+      const tick = res.body as Tick
+      expect(tick.outcome).toBe('done')
+
+      const msgs = await tickMessages(tick.card_id!, danId, startedAt)
+      expect(msgs.filter((m) => m.phase === 'beat').length).toBeGreaterThanOrEqual(2)
+      expect(msgs[0]).toMatchObject({ phase: 'start', kind: 'card.move' })
+      expect(msgs[msgs.length - 1]!.phase).toBe('end')
+    }, 60_000)
+
+    it('finishes a maximum-delay tick well inside the pg_net timeout', async () => {
+      const t0 = Date.now()
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'comment', delay_ms: 10_000 })
+      expect(res.status).toBe(200)
+      expect(Date.now() - t0).toBeLessThan(20_000)
+    }, 60_000)
+
+    it('targets only the requested board', async () => {
+      const [boardId] = await demoBoardIds()
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: boardId })
+      expect(res.status).toBe(200)
+      const tick = res.body as Tick
+      if (tick.outcome === 'done') {
+        const card = await admin.from('cards').select('board_id').eq('id', tick.card_id!).single()
+        expect(card.data!.board_id).toBe(boardId)
+      }
+      const other = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: crypto.randomUUID() })
+      expect(other).toEqual({ status: 400, body: { error: 'bad_request' } })
+      expect((await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', board_id: 'nope' })).status).toBe(400)
+    }, 60_000)
+
+    it('rejects a bad delay', async () => {
+      expect(await invokeCron('ghost-tick', { ghost: 'dan', action: 'move', delay_ms: 20_000 })).toEqual({
+        status: 400,
+        body: { error: 'bad_request' },
+      })
+      expect(await invokeCron('ghost-tick', { ghost: 'dan', action: 'move', delay_ms: 'x' })).toEqual({
+        status: 400,
+        body: { error: 'bad_request' },
+      })
+      expect((await invokeCron('ghost-tick', { ghost: 'dan', action: 'move', delay_ms: -1 })).status).toBe(400)
+      expect((await invokeCron('ghost-tick', { ghost: 'dan', action: 'move', delay_ms: 1.5 })).status).toBe(400)
+    }, 60_000)
+  })
 })
 
 describe('reset-demo', () => {
