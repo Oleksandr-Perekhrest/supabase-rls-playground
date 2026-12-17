@@ -23,6 +23,15 @@ function Icon({ size = 18, children, ...rest }: SVGProps<SVGSVGElement> & { size
 
 type P = { size?: number; className?: string }
 
+export function UserIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <rect x="8" y="3" width="8" height="8" />
+      <path d="M4 21v-4h16v4" />
+    </Icon>
+  )
+}
+
 export function SunIcon(p: P) {
   return (
     <Icon {...p}>

@@ -68,9 +68,7 @@ function Shell({
         <div className={expanded ? 'lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-2' : undefined}>
           <div className={`space-y-5 p-5 ${expanded ? 'lg:overflow-y-auto' : ''}`}>{details}</div>
           {comments && (
-            <div className={`p-5 ${expanded ? 'border-t border-line lg:overflow-y-auto lg:border-t-0 lg:border-l' : 'pt-0'}`}>
-              {comments}
-            </div>
+            <div className={`flex flex-col ${expanded ? 'lg:min-h-0 lg:border-l lg:border-line' : ''}`}>{comments}</div>
           )}
         </div>
       </div>

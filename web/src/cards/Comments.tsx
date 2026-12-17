@@ -10,6 +10,8 @@ import { useLiveAction } from '../live/useLiveAction'
 import type { Role } from '../lib/types'
 import { useMediaQuery } from '../shell/useMediaQuery'
 import { useMembers } from '../teams/api'
+import { departureTime } from '../boards/departures'
+import { UserIcon } from '../ui/icons'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { addComment, deleteComment, editComment, useComments } from './api'
 
@@ -104,20 +106,26 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
   }
 
   return (
-    <section role="region" aria-label="Comments" className="space-y-3">
-      <h3 className={signLabelClass}>Comments</h3>
+    <section role="region" aria-label="Comments" className="flex min-h-0 flex-1 flex-col gap-3 border-t border-line bg-column p-4">
+      <h3 className={signLabelClass}>Comments · {comments.data?.length ?? 0}</h3>
       <ErrorBanner error={comments.error ?? add.error ?? edit.error ?? remove.error} />
       {typing.length > 0 && (
         <p data-testid="live-typing" className="font-body text-sm text-live-ink">
           {typing.join(', ')} {typing.length > 1 ? 'are' : 'is'} typing…
         </p>
       )}
-      <ul className="space-y-2">
+      <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         {comments.data?.map((c) => {
           const isAuthor = c.author_id === user?.id
           return (
-            <li key={c.id} className={`border border-line p-2 font-body text-sm ${fresh.has(c.id) ? 'motion-comment' : ''}`}>
-              <div className="font-sign text-xs font-semibold uppercase tracking-wider text-muted">{names.get(c.author_id) ?? 'Former member'}</div>
+            <li key={c.id} className={`space-y-1 font-body text-sm ${fresh.has(c.id) ? 'motion-comment' : ''}`}>
+              <div className="flex items-center gap-2 font-sign text-xs font-semibold uppercase tracking-wider text-muted">
+                <UserIcon size={14} />
+                <span>{names.get(c.author_id) ?? 'Former member'}</span>
+                <time dateTime={c.created_at} className="font-normal normal-case tracking-normal">
+                  {departureTime(c.created_at, new Date())}
+                </time>
+              </div>
               {editingId === c.id ? (
                 <form onSubmit={(e) => onEdit(e, c.id)} className="space-y-2">
                   <textarea
@@ -137,7 +145,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
                   </div>
                 </form>
               ) : (
-                <p className="whitespace-pre-wrap">{c.body}</p>
+                <p className="whitespace-pre-wrap border border-line bg-surface p-2">{c.body}</p>
               )}
               {editingId !== c.id && (
                 <div className="mt-1 flex gap-2">
@@ -171,7 +179,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
         })}
       </ul>
       {showAction(role, 'comment.create') && (
-        <form onSubmit={onAdd} className="space-y-2">
+        <form onSubmit={onAdd} className="shrink-0 space-y-2">
           <label className={labelClass}>
             Add a comment
             <textarea

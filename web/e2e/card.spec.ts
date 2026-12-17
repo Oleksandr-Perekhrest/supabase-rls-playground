@@ -328,3 +328,16 @@ test('a remote rename does not make a clean dialog dirty', async ({ page, browse
   await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toHaveCount(0)
   await other.close()
 })
+
+test('comments are a separate, counted band', async ({ page }) => {
+  await setup(page, 'Band Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Add a comment').fill('Looks good')
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  const comments = dialog.getByRole('region', { name: 'Comments' })
+  await expect(comments.getByText('Comments · 1')).toBeVisible()
+  await expect(comments.locator('time[datetime]')).toHaveCount(1)
+  const bg = (l: typeof comments) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(await bg(comments)).not.toBe(await bg(dialog))
+})
