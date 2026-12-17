@@ -12,7 +12,8 @@ import { deniedAnnouncements } from './signals'
 import { liveStore, useLiveMe } from './store'
 
 type Send = (m: Omit<LiveMessage, 'v' | 'actor'>) => void
-type LiveContext = { send: Send; presence: Record<string, PresenceMeta[]> }
+// Raw presence state from other clients: unchecked until presenceAvatars parses each entry.
+type LiveContext = { send: Send; presence: Record<string, unknown> }
 
 const noSend: Send = () => undefined
 const Context = createContext<LiveContext>({ send: noSend, presence: {} })
@@ -34,7 +35,7 @@ export function BoardLiveProvider({
   const name = useProfile().data?.display_name ?? null
   const myClientId = useMemo(() => clientId(browserStorage()), [])
   const [channel, setChannel] = useState<RealtimeChannel | null>(null)
-  const [presence, setPresence] = useState<Record<string, PresenceMeta[]>>({})
+  const [presence, setPresence] = useState<Record<string, unknown>>({})
   const channelRef = useRef<RealtimeChannel | null>(null)
   const me = useLiveMe()
   const meRef = useRef(me)
@@ -133,7 +134,7 @@ export function BoardLiveProvider({
         if (m) store.dispatch(m, Date.now())
       })
       .on('presence', { event: 'sync' }, () => {
-        setPresence(ch.presenceState<PresenceMeta>() as Record<string, PresenceMeta[]>)
+        setPresence(ch.presenceState())
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
@@ -202,6 +203,6 @@ export function useLiveSend(): Send {
 }
 
 // oxlint-disable-next-line react/only-export-components
-export function usePresence(): Record<string, PresenceMeta[]> {
+export function usePresence(): Record<string, unknown> {
   return useContext(Context).presence
 }

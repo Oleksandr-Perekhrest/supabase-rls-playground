@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { presenceAvatars, type PresenceMeta } from './presence'
+import { parsePresenceMeta, presenceAvatars, type PresenceMeta } from './presence'
 
 const me = { userId: 'u1', clientId: 'c1', tabId: 't1' }
 const meta = (userId: string, name: string, clientId: string): PresenceMeta => ({ userId, name, clientId })
@@ -38,5 +38,35 @@ describe('presenceAvatars', () => {
     const { shown, more } = presenceAvatars(state, [], me)
     expect(shown).toHaveLength(5)
     expect(more).toBe(2)
+  })
+})
+
+describe('presenceAvatars with untrusted presence', () => {
+  it('drops entries that are not valid metas instead of crashing', () => {
+    const state = {
+      ok: [meta('u2', 'Bob', 'a')],
+      bad: [{ userId: 'x', name: 123 }, {}, null, 'junk', { userId: 'u3', name: '', clientId: 'z' }],
+      long: [meta('u4', 'x'.repeat(201), 'q')],
+      notArray: 'nope',
+    } as unknown as Record<string, unknown>
+    const { shown } = presenceAvatars(state, [], me)
+    expect(shown.map((a) => a.name)).toEqual(['Bob'])
+  })
+})
+
+describe('parsePresenceMeta', () => {
+  it('accepts a valid meta and keeps only the known keys', () => {
+    expect(parsePresenceMeta({ userId: 'u2', name: 'Bob', clientId: 'a', presence_ref: 'r' })).toEqual({
+      userId: 'u2',
+      name: 'Bob',
+      clientId: 'a',
+    })
+  })
+  it('rejects wrong types, empty strings and over-long strings', () => {
+    expect(parsePresenceMeta({ userId: 'u2', name: 1, clientId: 'a' })).toBeNull()
+    expect(parsePresenceMeta({ userId: '', name: 'Bob', clientId: 'a' })).toBeNull()
+    expect(parsePresenceMeta({ userId: 'u2', name: 'Bob', clientId: 'x'.repeat(201) })).toBeNull()
+    expect(parsePresenceMeta(null)).toBeNull()
+    expect(parsePresenceMeta([])).toBeNull()
   })
 })
