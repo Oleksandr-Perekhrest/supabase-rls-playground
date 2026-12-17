@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 type ModalProps = {
   label: string
@@ -34,6 +34,15 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
     returnRef.current = returnFocusRef
   })
 
+  // A guarded close (unsaved-changes confirm) can close the native dialog yet leave this component
+  // rendered with open. Reopen it once React has committed that decision, not from the close event.
+  // Only after the effect below first showed it: that effect records the opener before showModal moves focus.
+  const shown = useRef(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (open && shown.current && el?.isConnected && !el.open) el.showModal()
+  })
+
   useEffect(() => {
     const el = ref.current
     if (!el || !open) return
@@ -50,9 +59,6 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       // A close event queued by an effect cleanup (StrictMode re-run) can arrive after the dialog reopened.
       if (el.open) return
       onCloseRef.current()
-      // A guarded close (unsaved-changes confirm) leaves this component rendered with open: reopen the
-      // native dialog so React does not keep showing a hidden one.
-      if (el.isConnected && !el.open) el.showModal()
     }
     // The dialog element itself can scroll (overflow-y-auto), so a drag that starts in a field and ends
     // on the backdrop also clicks the dialog. Close only for a press that began on the backdrop too.
@@ -91,6 +97,7 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
     el.addEventListener('pointerdown', onPointerDown)
     el.addEventListener('click', onClick)
     if (!el.open) el.showModal()
+    shown.current = true
     // Only this dialog's own target: a nested dialog's data-autofocus belongs to the nested one.
     Array.from(el.querySelectorAll<HTMLElement>('[data-autofocus]'))
       .find((n) => n.closest('dialog') === el)
@@ -102,6 +109,7 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       el.removeEventListener('close', onNativeClose)
       el.removeEventListener('pointerdown', onPointerDown)
       el.removeEventListener('click', onClick)
+      shown.current = false
       if (el.open) el.close()
       // The opener can be gone (a closed menu item): fall back to the given element.
       const target = previous?.isConnected ? previous : fallback()
