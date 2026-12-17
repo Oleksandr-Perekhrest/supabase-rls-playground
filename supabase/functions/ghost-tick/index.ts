@@ -313,14 +313,16 @@ class Signal {
     }
   }
 
-  // Waits `ms`, sending a heartbeat after every full HEARTBEAT_MS that still leaves time to wait.
+  // Waits `ms` by the clock, sending a heartbeat every HEARTBEAT_MS while time is left. The time a
+  // heartbeat send takes counts against the wait, so a slow Realtime never lengthens the delay.
   async wait(ms: number): Promise<void> {
-    let left = ms
-    while (left > 0) {
-      const step = Math.min(HEARTBEAT_MS, left)
-      await sleep(step)
-      left -= step
-      if (left > 0) await this.send('beat')
+    const deadline = Date.now() + ms
+    let nextBeat = Date.now() + HEARTBEAT_MS
+    while (Date.now() < deadline) {
+      await sleep(Math.min(nextBeat, deadline) - Date.now())
+      if (Date.now() >= deadline) break
+      await this.send('beat')
+      nextBeat += HEARTBEAT_MS
     }
   }
 }
@@ -495,8 +497,9 @@ async function actOnWorld(db: SupabaseClient, session: Session, choice: Choice):
   let world = await loadWorld(db)
   if (boardId !== undefined) {
     if (!world.boardIds.includes(boardId)) return json(400, { error: 'bad_request' })
+    // Only the target is narrowed. boardIds stays whole: Dan's card cap counts every demo board.
     world = {
-      boardIds: [boardId],
+      boardIds: world.boardIds,
       columns: world.columns.filter((c) => c.board_id === boardId),
       cards: world.cards.filter((c) => c.board_id === boardId),
     }

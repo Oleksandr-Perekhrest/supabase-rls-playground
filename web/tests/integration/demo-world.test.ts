@@ -192,6 +192,35 @@ describe('ghost-tick', () => {
     expect(own.count).toBe(5)
   }, 60_000)
 
+  it('dan keeps his cards capped across boards when a tick names one board', async () => {
+    // Dan's boards are the demo boards that have columns he can see (Acme's two boards).
+    const cols = await admin.from('columns').select('board_id').in('board_id', await demoBoardIds())
+    expect(cols.error).toBeNull()
+    const boards = [...new Set(cols.data!.map((c) => c.board_id))]
+    const ghostBoards: string[] = []
+    for (const id of boards) {
+      const probe = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: id })
+      if (probe.status === 200) ghostBoards.push(id)
+    }
+    expect(ghostBoards.length).toBeGreaterThanOrEqual(2)
+    // Fill board A, then create on board B only: the cap must still count board A.
+    for (let i = 0; i < 6; i++) {
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: ghostBoards[0] })
+      expect(res.body).toMatchObject({ outcome: 'done' })
+    }
+    for (let i = 0; i < 3; i++) {
+      const res = await invokeCron('ghost-tick', { ghost: 'dan', action: 'create', delay_ms: 0, board_id: ghostBoards[1] })
+      expect(res.body).toMatchObject({ outcome: 'done' })
+    }
+    const own = await admin
+      .from('cards')
+      .select('id', { count: 'exact', head: true })
+      .eq('created_by', danId)
+      .in('board_id', await demoBoardIds())
+    expect(own.error).toBeNull()
+    expect(own.count).toBe(5)
+  }, 90_000)
+
   it('random tick works', async () => {
     const res = await invokeCron('ghost-tick', { delay_ms: 0 })
     expect(res.status).toBe(200)
