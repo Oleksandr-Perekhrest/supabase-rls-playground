@@ -50,7 +50,7 @@
 
 1. **Escape while the discard confirm is open.** It must close only the confirm, leave the card dialog open with its edits, and keep focus inside it. That is the same rule as the delete confirm, Plan 6 Review Focus. Task 2 pins this with an e2e test.
 2. **Victor (viewer) in create mode with "Try forbidden actions" on.** The real insert is sent and rejected by RLS. The dialog stays open with its fields intact, the error shows, and Last attempt explains it. Closing then asks to discard. Task 4 pins this with an e2e test.
-3. **The card is deleted by someone else while its dialog is open and dirty.** The existing "Card not found" view replaces the form and must not ask to discard: there is nothing left to save. Task 2 pins this with a unit case (`isCardDirty` is never consulted without a card) and an e2e test that deletes through a second context.
+3. **The card is deleted by someone else while its dialog is open and dirty.** The existing "Card not found" view replaces the form and must not ask to discard: there is nothing left to save. Task 2 pins this with an e2e test that deletes through a second context.
 4. **An expanded dialog on a 375 px phone.** It is full width, with no horizontal page scroll. Comments stack below the details instead of beside them. Task 1 pins this with an e2e test at 375×800.
 5. **The edge tab on a narrow board.** It must not cover the column menu of the right-most visible column, or the board's horizontal scroll. Its count updates live when a second member joins. Task 6 pins this with e2e tests.
 
@@ -65,15 +65,17 @@
 
 **Interfaces:**
 - **Produces, used by Tasks 2 to 4:**
-  - `useCardExpanded(): [boolean, (on: boolean) => void]` in `demo/prefs.ts`. It is backed by `localStorage` key `cardExpanded`, using the same `useSyncExternalStore` pattern as `useRailHidden`.
+  - `useCardExpanded(): [boolean, (on: boolean) => void]` in `demo/prefs.ts`. It is backed by `localStorage` key `card-expanded` (kebab-case, like `side-panel-hidden`), using the same `useSyncExternalStore` pattern as `useRailHidden`.
   - `DialogHeader({ title, expanded, onToggleExpand, onClose })` renders a sticky top bar inside the dialog:
     - the title on the left, in the sign voice, truncated;
     - two square icon buttons on the right: `Expand card` / `Restore card size`, then `Close`.
-  - `Shell` in `CardDialog.tsx` takes `expanded` and renders the header.
+  - `Shell` in `CardDialog.tsx` takes `label` (the dialog's accessible name), a separate `title` (the header text), `expanded`, `onToggleExpand`, `details` and `comments` slots, and renders the header. In create mode `label` is `New card` and `title` is `New card in {Column}`, following the Column select.
     - Normal: `max-w-xl`.
     - Expanded: `w-[min(1100px,95vw)] max-w-none h-[90dvh]`, with a two-column grid from the `lg` breakpoint. The `details` slot (form and attachments) goes left. The `comments` slot goes right and scrolls on its own.
     - Below `lg` the slots stack.
     - The width transition is disabled under reduced motion.
+    - `Modal`'s `center` variant already sets `max-w-lg` and BASE sets `transition-[opacity,translate]`: override with `!max-w-none` and one explicit transition list, so the Tailwind output order cannot decide the result.
+    - Header icon buttons are at least 24×24 px (WCAG 2.2 target size).
   - `ExpandIcon` and `RestoreIcon` in `ui/icons.tsx`, in the existing icon style.
 - **The footer `Close` button is removed** from `CardForm` and from the "Card not found" view. The header `Close` replaces it.
 
@@ -113,8 +115,9 @@ git commit -m "feat(web): card dialog header with Close and Expand"
 
 **Files:**
 - Create: `web/src/cards/dirty.ts`, `web/src/cards/dirty.test.ts`
-- Modify: `web/src/cards/CardDialog.tsx`, `web/src/cards/Comments.tsx`, `web/src/ui/ConfirmDialog.tsx`
-- Test: `web/e2e/card.spec.ts`
+- Modify: `web/src/cards/CardDialog.tsx`, `web/src/cards/Comments.tsx`, `web/src/ui/ConfirmDialog.tsx`, `web/src/ui/Modal.tsx`
+- Modify: `web/e2e/live.spec.ts` (line ~231: the edit test types into Title, so its `Close` now opens the confirm; click `Discard` after it)
+- Test: `web/e2e/card.spec.ts`, `web/e2e/a11y.spec.ts`
 
 **Interfaces:**
 - **Produces:**
@@ -129,12 +132,15 @@ export function isCardDirty(saved: CardDraft | null, draft: CardDraft): boolean
 
 - **`Comments` gets a prop** `onDirtyChange?: (dirty: boolean) => void`. Comments are dirty when the new-comment box has non-whitespace text, or when a comment is being edited and its draft differs from the saved body.
 - **`ConfirmDialog` gets an optional prop** `cancelLabel?: string`, defaulting to today's label.
+- **`saved` is a snapshot taken when the form mounts** (`useState(() => draftOf(card))`), never the live `card` from the Realtime-refreshed cache. Otherwise someone else's rename would make an untouched dialog look dirty.
 - **`CardForm.close()`.** If `isCardDirty(...)` or the comments are dirty, it opens `ConfirmDialog` with:
   - `label="Discard changes?"`
   - `message="You have unsaved changes on this card."`
   - `confirmLabel="Discard"` and `cancelLabel="Keep editing"`
 
   Otherwise it closes. `Modal` already routes Escape and backdrop clicks to `onClose`, so all three paths (Close, Escape, backdrop) go through `close()`. A close after a successful save calls `onClose` directly, without the check.
+- **`liveEdit.end()` runs on a clean close and on Discard**, never when the confirm merely opens.
+- **`Modal` hardening.** If the native `close` event fires while the component is still rendered with `open` (e.g. Chrome closing a dialog on Escape without a cancelable `cancel`), call `onClose()` and then re-open with `el.showModal()` when still open. Otherwise a guarded close could leave React rendering a hidden dialog. Check this once by hand in desktop Chrome: type in Title, press Escape twice.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -160,8 +166,12 @@ test('closing with unsaved changes asks first', ...)
 test('a typed comment also counts as unsaved', ...)   // fill 'Add a comment' → 'Close' → confirm appears
 test('a clean dialog closes without asking', ...)     // open → 'Close' → no 'Discard changes?' dialog
 test('a card deleted elsewhere while dirty closes without asking', ...)
-//  second context (same team owner) deletes the card while A has Title changed; A sees 'Card not found'; 'Close' closes at once
+//  second context (same team owner, via logIn) deletes the card while A has Title changed; A sees 'Card not found'; 'Close' closes at once
+test('a remote rename does not make a clean dialog dirty', ...)
+//  A opens the card untouched; B renames it; A's 'Close' closes without 'Discard changes?'
 ```
+
+**`a11y.spec.ts`:** add an axe pass with the `Discard changes?` confirm open (light and dark).
 
 - [ ] **Step 2: Run them**
 
@@ -247,6 +257,7 @@ git commit -m "feat(web): comments get their own band with author, time and coun
   - `realtime.spec.ts`
   - `public-board.spec.ts`
   - `live.spec.ts`
+- Modify: `web/src/ui/icons.tsx` (add `PlusIcon`), `web/src/live/LiveSkeleton.tsx` (render an `<li>` when inside a list)
 - Create: `web/e2e/cards.ts` (the shared `addCard` helper)
 
 **Interfaces:**
@@ -259,16 +270,18 @@ git commit -m "feat(web): comments get their own band with author, time and coun
   - The submit button is `Create card`.
   - It uses the `card.create` mutation meta, as the old composer did, so Last attempt keeps working.
   - It runs `useLiveAction('card.add')`: `start({ columnId })` on mount and when the column changes, `end()` on close and on success.
-  - On success it calls `markOwn` with the new id, invalidates `['cards', boardId]` and calls `onCreated(id)`.
+  - On success, in this order: `markOwn(boardId, id)` → `await qc.invalidateQueries({ queryKey: ['cards', boardId] })` → `liveAdd.end()` → `onCreated(id)`. Awaiting the refetch first keeps the edit dialog from mounting "Card not found" for a frame.
   - There are no attachments or comments in create mode.
   - The dirty guard (Task 2) uses `saved = null`.
-  - An unknown `createIn` column renders the existing "Card not found" view with the text `This column does not exist, or you do not have access.`
+  - An unknown `createIn` column renders the existing not-found view with the text `This column does not exist, or you do not have access.`
+  - `?new=` for a role without `card.create` (and forbidden mode off) is ignored: no dialog opens. With forbidden mode on it opens, so the real insert can be rejected.
+  - The `card.add` signal is a no-op until the channel is SUBSCRIBED, so a deep link or a reload straight into `?new=` sends no skeleton until the next start. Accepted.
 - **`ColumnView`.**
   - The inline composer (form, `titleRef`, `adding` state, the `card.add` live action) is removed.
-  - The column menu's `Add card` item calls `onAddCard(column.id)`.
+  - The column menu's `Add card` item calls `onAddCard(column.id)`. Remove its `skipRestore.current = true` so focus returns to the menu trigger when the dialog closes.
   - After the cards, inside the same `<ul>`, it renders `<li><button type="button" …>Add card</button></li>`. The tile has a dashed `border-line` border, a `+` icon and muted text; the border strengthens on hover and focus. It renders only when `showAction(role, 'card.create')`, and it is not a sortable item.
   - "No cards yet" stays above the tile when the column is empty.
-  - The live `LiveSkeleton` rows for others' `addingCards` sit just above the tile.
+  - The live `LiveSkeleton` rows for others' `addingCards` sit just above the tile, each as an `<li>` (a `<div>` directly in a `<ul>` fails axe's `list` rule). Add an axe pass in `a11y.spec.ts` while a skeleton is visible, and one with the `New card` dialog open.
 - **The shared helper in `web/e2e/cards.ts`:**
 
 ```ts
@@ -287,10 +300,9 @@ test('Add card is the last tile and opens the full form', ...)
 //  fill Title 'Full card', Description 'All at once', Assignee = owner; 'Create card' → dialog renamed 'Full card' showing
 //  Attachments and Comments; Close; reopen → Description 'All at once', assignee set
 test('the column menu Add card opens the same form', ...)
-test('a viewer in forbidden mode is rejected by RLS and keeps the draft', ...)
-//  demoLogin Victor; check 'Try forbidden actions'; tile 'Add card' → Title 'Nope' → 'Create card';
-//  dialog stays open, Title still 'Nope', status 'Last attempt' says rejected (existing OUTCOME_TEXT); 'Close' → 'Discard changes?'
 ```
+
+  Review Focus 2 is covered by migrating `forbidden.spec.ts`'s existing viewer-insert test (lines ~105–117) rather than adding a second flow. After the rejected insert, assert the dialog is still open with its Title, then click `Close` → `Discard`, and only then use the `Account` menu: the page behind a modal is inert.
 
   Update the `live.spec.ts` skeleton test so A opens the create dialog. B then sees `live-skeleton` until A creates or closes the dialog.
 
@@ -344,7 +356,8 @@ export function othersCount(state: Record<string, unknown>, ghosts: string[], me
 - **`PresenceList({ boardId })`** is the rail section:
   - `<section aria-labelledby=…>` with heading `On this board` (`RAIL_HEADING` style);
   - `<ul aria-label="On this board">` with one `<li>` per avatar;
-  - each row has an icon (`UserIcon`, or `GhostIcon` for ghosts) and a label:
+  - each `<li>` has `aria-label={label(a)}` using the same label function as `PresenceRow` (`You`, `Name ×2`, `Dan (ghost)`, `Name`), because `listitem` is not named from its content and the tests locate rows by name;
+  - each row shows an icon (`UserIcon`, or `GhostIcon` for ghosts) and a visible label:
     - `You`, for yourself;
     - `{name} ×{count}`, for the same account in several browsers;
     - `{name}` plus a muted `ghost` word, for a ghost;
@@ -357,7 +370,7 @@ export function othersCount(state: Record<string, unknown>, ghosts: string[], me
 
 - [ ] **Step 1: Write the failing tests**
 
-**`presence.test.ts`:** `othersCount`:
+**`presence.test.ts`:** `presenceAvatars(..., 8)` with 10 users gives 8 shown and `more === 2`. `othersCount`:
 - excludes my own userId, even from another clientId;
 - counts each other user once;
 - adds the ghosts;
@@ -367,7 +380,7 @@ export function othersCount(state: Record<string, unknown>, ghosts: string[], me
 - Update the presence tests to find `list 'On this board'` inside `complementary 'Activity'`'s parent rail. Use `page.getByRole('list', { name: 'On this board' })` and assert it is not inside the board `main`.
 - Add assertions: the demo board list rows contain `Dan` with `ghost`, and the header has no `On this board` list.
 
-**`public-board.spec.ts`:** the anonymous ghost test still finds `list 'On this board'` in the header, with `Dan (ghost)`.
+**`public-board.spec.ts`:** the anonymous ghost test still finds `list 'On this board'` in the header, with `Dan (ghost)`. Move the keyboard-tooltip assertions now in `live.spec.ts` (~lines 271–278) here, since the tooltip chips exist only on the public page.
 
 - [ ] **Step 2: Run them**
 
@@ -395,7 +408,8 @@ git commit -m "feat(web): who is on the board moves into the side panel, with us
 **Files:**
 - Create: `web/src/shell/SidePanelTab.tsx`
 - Modify: `web/src/auth/AppLayout.tsx`, `web/src/shell/SignBar.tsx` (remove `onOpenSidePanel`, `sidePanelRef` and the button), `web/src/ui/icons.tsx` (`ChevronLeftIcon`)
-- Modify tests: `web/e2e/shell.spec.ts`, `web/e2e/a11y.spec.ts`, `web/e2e/responsive.spec.ts` (replace `RLS & activity`)
+- Modify: `web/src/live/useBoardGhosts.ts` (accept `string | null`, `enabled: boardId !== null`)
+- Modify tests: `web/e2e/shell.spec.ts`, `web/e2e/a11y.spec.ts`, `web/e2e/responsive.spec.ts`, `web/e2e/forbidden.spec.ts` (lines ~191 and ~255; demo boards have ghosts, so always match `/^Show side panel/`)
 - Test: `web/e2e/shell.spec.ts`, `web/e2e/live.spec.ts`
 
 **Interfaces:**
@@ -403,13 +417,13 @@ git commit -m "feat(web): who is on the board moves into the side panel, with us
 - **`SidePanelTab({ boardId, onOpen, tabRef })`:**
   - a `<button>` fixed to the right edge (`fixed right-0 top-1/2 -translate-y-1/2 z-30`), about 28×72 px;
   - `bg-signbar text-signbar-ink`, with a `ChevronLeftIcon`;
-  - when `boardId` is set and the count is above 0, a small badge with the count (`bg-live text-…` from tokens, keeping AA);
+  - when `boardId` is set and the count is above 0, a small badge with the count. Use `bg-accent text-on-accent` (the pair already used for column counts, AA in both themes), not `bg-live`, which is borderline in light;
   - its accessible name follows Global Constraints, and `title` has the same text.
 - **`AppLayout`.** It renders `SidePanelTab` when `hasRail && (!wide || railHidden)`:
   - on wide screens, `onOpen` reopens the rail (`toggleRail(false)`);
   - on narrow screens, it opens the drawer.
 
-  Hiding the rail moves focus to the tab. Reopening it moves focus to the rail's `Hide side panel`, with the same `focusAfterToggle` logic, now targeting `tabRef`. The `SignBar` call loses its side-panel props.
+  Hiding the rail moves focus to the tab. Reopening it moves focus to the rail's `Hide side panel`, with the same `focusAfterToggle` logic, now targeting `tabRef`. The `SignBar` call loses its side-panel props, and `SignBar`'s now unused `panel` prop is removed.
 - **Narrow screens.** The tab sits above the bottom area, so it covers neither the board's horizontal scroll bar nor the `RlsStrip`. Keep it vertically centred in the viewport, below the sign bar.
 
 - [ ] **Step 1: Write the failing tests**
@@ -425,8 +439,9 @@ git commit -m "feat(web): who is on the board moves into the side panel, with us
 
 ```ts
 test('the side-panel tab counts the others on the board', ...)
-//  member A hides the rail; tab name is 'Show side panel' (alone, no count);
-//  member B opens the board → A's tab name becomes 'Show side panel, 1 other on this board' within 10 s
+//  member B signs up and joins but does NOT open the board yet (a variant of twoWindows);
+//  A hides the rail; tab name is exactly 'Show side panel'; B opens the board → A's tab name becomes
+//  'Show side panel, 1 other on this board' within 10 s
 test('the tab does not cover the last column menu on a phone', ...)
 //  375×800 board: the tab's box does not intersect the visible 'Column menu' button of the first column,
 //  nor the bottom 24 px of the board scroller
