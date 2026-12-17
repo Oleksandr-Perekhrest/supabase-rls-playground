@@ -335,8 +335,8 @@ test('the side-panel tab counts the others on the board', async ({ page, browser
 })
 
 test('the tab does not cover the last column menu or the board scrollbar on a phone', async ({ page }) => {
-  // Build the board wide, where the Add column form is easy to reach; the phone sizes come below.
-  await page.setViewportSize({ width: 1440, height: 900 })
+  // Build the board on the phone too: the Add column form must stay reachable in the snapping scroller.
+  await page.setViewportSize({ width: 375, height: 800 })
   await signUp(page, 'Phone Owner')
   await page.getByRole('button', { name: 'Create team' }).click()
   await page.getByLabel('Team name').fill('Phone Team')

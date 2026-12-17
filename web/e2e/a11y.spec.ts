@@ -109,8 +109,6 @@ for (const theme of ['light', 'dark'] as const) {
       const context = await browser.newContext()
       await context.addInitScript((t) => localStorage.setItem('theme', t), theme)
       const member = await context.newPage()
-      // The skeleton pulses its opacity, which axe samples at an arbitrary point: audit it at rest.
-      await member.emulateMedia({ reducedMotion: 'reduce' })
       await signUp(member, 'Skeleton Member')
       await inviteAndJoin(page, teamId, 'member', member)
       await member.goto(boardUrl)
@@ -122,6 +120,13 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('dialog', { name: 'New card' })).toBeVisible()
       expect(await audit(page)).toEqual([])
       await expect(member.getByRole('region', { name: 'To do' }).getByTestId('live-skeleton')).toBeVisible()
+      // Audit the skeleton at the faintest point of its pulse (animate-pulse: 2s, opacity 0.5 at 50%).
+      await member.evaluate(() =>
+        document.getAnimations().forEach((a) => {
+          a.pause()
+          a.currentTime = 1000
+        }),
+      )
       expect(await audit(member)).toEqual([])
       await context.close()
     })

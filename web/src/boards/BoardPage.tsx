@@ -575,7 +575,7 @@ function BoardView({ board }: { board: Board }) {
               <form
                 ref={columnFormRef}
                 onSubmit={(e) => submit(e, () => addColumn.mutate(columnName.trim()))}
-                className="w-[300px] shrink-0 space-y-2 bg-column p-3"
+                className="w-[300px] shrink-0 snap-start space-y-2 bg-column p-3"
               >
                 <label className={labelClass}>
                   Column name
