@@ -13,7 +13,7 @@ import { useMembers } from '../teams/api'
 import { departureTime } from '../boards/departures'
 import { UserIcon } from '../ui/icons'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
-import { addComment, deleteComment, editComment, useComments } from './api'
+import { addComment, deleteComment, editComment, useComments, type Comment } from './api'
 
 type Props = { cardId: string; cardTitle: string; teamId: string; boardId: string; role: Role | null; onDirtyChange?: (dirty: boolean) => void }
 
@@ -65,17 +65,24 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
   const add = useMutation({
     mutationFn: (b: string) => addComment(cardId, b),
     meta: { action: 'comment.create', boardId },
-    onSuccess: async () => {
+    // Clear the field first, and only if it still holds what was posted: the comment can show up (Realtime)
+    // before the refetch ends, and anything typed meanwhile is the next comment.
+    onSuccess: async (_rows, posted) => {
+      setBody((current) => (current.trim() === posted ? '' : current))
       await refresh()
-      setBody('')
     },
   })
   const edit = useMutation({
     mutationFn: (v: { id: string; body: string }) => editComment(v.id, v.body),
     meta: { action: 'comment.edit', boardId },
-    onSuccess: async () => {
-      await refresh()
+    // Leave edit mode now, not after the refetch: a saved edit must not keep the dialog dirty meanwhile.
+    // The cached body is patched so the old text does not show until the refetch lands.
+    onSuccess: async (_rows, v) => {
+      qc.setQueryData<Comment[]>(['comments', cardId], (list) =>
+        list?.map((c) => (c.id === v.id ? { ...c, body: v.body } : c)),
+      )
       setEditingId(null)
+      await refresh()
     },
   })
   const remove = useMutation({

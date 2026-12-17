@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
 import { cardsInColumn } from '../boards/moves'
@@ -54,11 +54,33 @@ function NotFound({ message, onClose }: { message: string; onClose: () => void }
   )
 }
 
-/** Close asks first while the form is dirty. `leave` ends the live signal and closes. */
+/**
+ * Close asks first while the form is dirty. `leave` ends the live signal and closes.
+ * A mutation can finish after the dialog closed (TanStack runs its onSuccess after unmount): `isClosed`
+ * tells it not to act on a dialog that is gone, and `isAsking` that the user already asked to close.
+ */
 function useDiscardGuard(dirty: boolean, leave: () => void) {
   const [discarding, setDiscarding] = useState(false)
+  const closedRef = useRef(false)
+  const askingRef = useRef(false)
+  useEffect(() => {
+    askingRef.current = discarding
+  })
+  useEffect(() => {
+    closedRef.current = false
+    return () => {
+      closedRef.current = true
+    }
+  }, [])
+  const exit = () => {
+    closedRef.current = true
+    leave()
+  }
   return {
-    close: () => (dirty ? setDiscarding(true) : leave()),
+    close: () => (dirty ? setDiscarding(true) : exit()),
+    exit,
+    isClosed: () => closedRef.current,
+    isAsking: () => askingRef.current,
     confirm: discarding && (
       <ConfirmDialog
         label="Discard changes?"
@@ -67,7 +89,7 @@ function useDiscardGuard(dirty: boolean, leave: () => void) {
         cancelLabel="Keep editing"
         onConfirm={() => {
           setDiscarding(false)
-          leave()
+          exit()
         }}
         onCancel={() => setDiscarding(false)}
       />
@@ -89,10 +111,10 @@ function Shell({
   comments?: ReactNode
 }) {
   const [expanded, setExpanded] = useCardExpanded()
-  // Modal's center variant sets max-w-lg and BASE a transition list: override both with important
+  // Modal's center variant sets w-full max-w-lg and BASE a transition list: override them with important
   // utilities so the stylesheet order cannot decide.
   const size = expanded
-    ? 'w-[min(1100px,95vw)] !max-w-none h-[90dvh] overflow-y-auto lg:overflow-hidden'
+    ? '!w-[min(1100px,95vw)] !max-w-none h-[90dvh] overflow-y-auto lg:overflow-hidden'
     : 'max-w-xl overflow-y-auto'
   return (
     <Modal
@@ -139,6 +161,11 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const canEdit = showAction(role, 'card.edit')
   const canDelete = showAction(role, 'card.delete', { isCreator: card.created_by === user?.id })
 
+  const guard = useDiscardGuard(commentsDirty || isCardDirty(saved, { title, description, assigneeId }), () => {
+    liveEdit.end()
+    onClose()
+  })
+
   const save = useMutation({
     mutationFn: () =>
       updateCard(card.id, { title: title.trim(), description, assignee_id: assigneeId || null }),
@@ -146,7 +173,8 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     onSuccess: async () => {
       markOwn(board.id, card.id)
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
-      onClose()
+      // Closed meanwhile (Discard), maybe with another card open now: that one is not ours to close.
+      if (!guard.isClosed()) onClose()
     },
     onSettled: () => liveEdit.end(),
   })
@@ -156,14 +184,9 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     onSuccess: async () => {
       markOwn(board.id, card.id)
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
-      onClose()
+      if (!guard.isClosed()) onClose()
     },
     onError: () => setConfirming(false),
-  })
-
-  const guard = useDiscardGuard(commentsDirty || isCardDirty(saved, { title, description, assigneeId }), () => {
-    liveEdit.end()
-    onClose()
   })
 
   function onSave(e: FormEvent) {
@@ -306,6 +329,11 @@ function CreateForm({
     liveAdd.start({ columnId })
   }, [columnId, liveAdd])
 
+  const guard = useDiscardGuard(isCardDirty(null, { title, description, assigneeId }), () => {
+    liveAdd.end()
+    onClose()
+  })
+
   const create = useMutation({
     mutationFn: () =>
       createCard(board.id, columnId, { title: title.trim(), description, assigneeId: assigneeId || null }),
@@ -316,12 +344,11 @@ function CreateForm({
       // Refetch first, so the edit dialog does not mount "Card not found" for a frame.
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       liveAdd.end()
-      onCreated(id)
+      if (guard.isClosed()) return
+      // The user asked to close while it was saving: nothing is unsaved any more, so close as asked.
+      if (guard.isAsking()) guard.exit()
+      else onCreated(id)
     },
-  })
-  const guard = useDiscardGuard(isCardDirty(null, { title, description, assigneeId }), () => {
-    liveAdd.end()
-    onClose()
   })
 
   function onSubmit(e: FormEvent) {

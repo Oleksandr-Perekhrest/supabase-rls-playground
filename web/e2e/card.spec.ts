@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addCard } from './cards'
 import { inviteAndJoin, logIn, signUp } from './helpers'
 
@@ -127,6 +127,53 @@ test('add, edit and delete a comment', async ({ page }) => {
   await expect(comments.getByText('Looks great')).toHaveCount(0)
 })
 
+test('a posted or edited comment does not lose new typing or leave the dialog dirty', async ({ page }) => {
+  await setup(page, 'Comment Race Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  const comments = dialog.getByRole('region', { name: 'Comments' })
+
+  // Hold the insert's response: the next comment is typed while the first one is still posting.
+  let releasePost: () => void = () => {}
+  const postGate = new Promise<void>((resolve) => {
+    releasePost = resolve
+  })
+  await page.route('**/rest/v1/card_comments*', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const response = await route.fetch()
+    await postGate
+    await route.fulfill({ response })
+  })
+  await dialog.getByLabel('Add a comment').fill('First note')
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  await dialog.getByLabel('Add a comment').fill('Second note')
+  releasePost()
+  await expect(comments.getByText('First note')).toBeVisible()
+  await expect(dialog.getByLabel('Add a comment')).toHaveValue('Second note')
+  await dialog.getByLabel('Add a comment').fill('')
+  await page.unrouteAll()
+
+  // Hold every refetch after an edit: the saved edit must not count as unsaved while the list catches up.
+  let releaseGet: () => void = () => {}
+  const getGate = new Promise<void>((resolve) => {
+    releaseGet = resolve
+  })
+  let holdGets = false
+  await page.route('**/rest/v1/card_comments*', async (route) => {
+    if (route.request().method() === 'GET' && holdGets) await getGate
+    await route.fallback()
+  })
+  await comments.getByRole('button', { name: 'Edit', exact: true }).click()
+  await comments.getByLabel('Edit comment').fill('First note, edited')
+  holdGets = true
+  await comments.getByRole('button', { name: 'Save comment' }).click()
+  await expect(comments.getByLabel('Edit comment')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toHaveCount(0)
+  await expect(dialog).toHaveCount(0)
+  releaseGet()
+})
+
 test('delete a card', async ({ page }) => {
   await setup(page, 'Delete Owner')
   await page.getByRole('button', { name: 'Task one' }).click()
@@ -235,6 +282,12 @@ test('Cancel in the delete confirm returns focus into the card dialog', async ({
   await expect(dialog.getByRole('button', { name: 'Delete card' })).toBeFocused()
 })
 
+// The expanded dialog is min(1100px, 95vw): at 1440 wide that is 1100, never the full viewport.
+async function expandedWidthOk(dialog: Locator) {
+  const width = (await dialog.boundingBox())?.width ?? 0
+  return width > 900 && width <= 1100
+}
+
 test('the card dialog header closes and expands, and the size is remembered', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await setup(page, 'Header Owner')
@@ -243,12 +296,12 @@ test('the card dialog header closes and expands, and the size is remembered', as
   await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(1)
   await dialog.getByRole('button', { name: 'Expand card' }).click()
   await expect(dialog.getByRole('button', { name: 'Restore card size' })).toBeVisible()
-  await expect.poll(async () => (await dialog.boundingBox())?.width ?? 0).toBeGreaterThan(900)
+  await expect.poll(async () => expandedWidthOk(dialog)).toBe(true)
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toHaveCount(0)
   await page.getByRole('button', { name: 'Task one' }).click()
   await expect(dialog.getByRole('button', { name: 'Restore card size' })).toBeVisible()
-  await expect.poll(async () => (await dialog.boundingBox())?.width ?? 0).toBeGreaterThan(900)
+  await expect.poll(async () => expandedWidthOk(dialog)).toBe(true)
   await dialog.getByRole('button', { name: 'Restore card size' }).click()
   await expect.poll(async () => (await dialog.boundingBox())?.width ?? 0).toBeLessThanOrEqual(640)
 })
@@ -292,6 +345,76 @@ test('closing with unsaved changes asks first', async ({ page }) => {
   await confirm.getByRole('button', { name: 'Discard' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Task one' })).toBeVisible()
+})
+
+/** Lets the matching requests reach the server but holds their responses until `release` is called. */
+async function holdResponses(page: Page, url: string, method: string) {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback()
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({ response })
+  })
+  return release
+}
+
+test('a create that lands after Close and Discard does not reopen the dialog', async ({ page }) => {
+  await signUp(page, 'Late Create Owner')
+  await createTeamAndBoard(page)
+  const region = page.getByRole('region', { name: 'To do' })
+  const release = await holdResponses(page, '**/rest/v1/cards*', 'POST')
+  await region.getByRole('button', { name: 'Add card' }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
+  await form.getByLabel('Title').fill('Late card')
+  await form.getByRole('button', { name: 'Create card' }).click()
+  await form.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).click()
+  await expect(form).toHaveCount(0)
+  release()
+  await expect(region.getByRole('button', { name: 'Late card' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).not.toHaveURL(/[?&]card=/)
+})
+
+test('a create that lands while Discard is asked closes instead of opening the card', async ({ page }) => {
+  await signUp(page, 'Asked Create Owner')
+  await createTeamAndBoard(page)
+  const region = page.getByRole('region', { name: 'To do' })
+  const release = await holdResponses(page, '**/rest/v1/cards*', 'POST')
+  await region.getByRole('button', { name: 'Add card' }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
+  await form.getByLabel('Title').fill('Asked card')
+  await form.getByRole('button', { name: 'Create card' }).click()
+  await form.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toBeVisible()
+  release()
+  await expect(region.getByRole('button', { name: 'Asked card' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).not.toHaveURL(/[?&]card=/)
+})
+
+test('a save that lands after Discard does not close the next card opened', async ({ page }) => {
+  await setup(page, 'Late Save Owner')
+  await addCard(page, 'To do', 'Task two')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const first = page.getByRole('dialog', { name: 'Task one' })
+  const release = await holdResponses(page, '**/rest/v1/cards*', 'PATCH')
+  await first.getByLabel('Description').fill('Saved late')
+  await first.getByRole('button', { name: 'Save' }).click()
+  await first.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).click()
+  await expect(first).toHaveCount(0)
+  await page.getByRole('button', { name: 'Task two' }).click()
+  const second = page.getByRole('dialog', { name: 'Task two' })
+  await expect(second).toBeVisible()
+  release()
+  await page.waitForResponse((r) => r.url().includes('/rest/v1/cards') && r.request().method() === 'GET')
+  await page.waitForTimeout(300)
+  await expect(second).toBeVisible()
 })
 
 test('a typed comment also counts as unsaved', async ({ page }) => {
