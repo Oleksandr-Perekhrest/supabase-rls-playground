@@ -334,8 +334,9 @@ test('the side-panel tab counts the others on the board', async ({ page, browser
   await context.close()
 })
 
-test('the tab does not cover the last column menu on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 })
+test('the tab does not cover the last column menu or the board scrollbar on a phone', async ({ page }) => {
+  // Build the board wide, where the Add column form is easy to reach; the phone sizes come below.
+  await page.setViewportSize({ width: 1440, height: 900 })
   await signUp(page, 'Phone Owner')
   await page.getByRole('button', { name: 'Create team' }).click()
   await page.getByLabel('Team name').fill('Phone Team')
@@ -346,14 +347,38 @@ test('the tab does not cover the last column menu on a phone', async ({ page }) 
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByRole('link', { name: 'Phone Board' }).click()
   await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
+  for (const name of ['Review', 'Ship']) {
+    await page.getByRole('button', { name: 'Add column' }).click()
+    await page.getByLabel('Column name').fill(name)
+    await page.getByRole('button', { name: 'Add', exact: true }).click({ timeout: 5000 })
+    await expect(page.getByRole('region', { name })).toBeVisible()
+  }
+  const scroller = page.getByTestId('board-scroller')
   const tab = page.getByRole('button', { name: /^Show side panel/ })
-  await expect(tab).toBeVisible()
-  const t = (await tab.boundingBox())!
-  const overlaps = (b: { x: number; y: number; width: number; height: number }) =>
-    t.x < b.x + b.width && t.x + t.width > b.x && t.y < b.y + b.height && t.y + t.height > b.y
-  const menu = page.getByRole('region', { name: 'To do' }).getByRole('button', { name: 'Column menu' })
-  await expect(menu).toBeVisible()
-  expect(overlaps((await menu.boundingBox())!)).toBe(false)
-  const scroller = (await page.getByTestId('board-scroller').boundingBox())!
-  expect(overlaps({ x: scroller.x, y: scroller.y + scroller.height - 24, width: scroller.width, height: 24 })).toBe(false)
+  type Box = { x: number; y: number; width: number; height: number }
+  const overlaps = (a: Box, b: Box) =>
+    a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+
+  for (const size of [
+    { width: 375, height: 800 },
+    { width: 667, height: 375 },
+  ]) {
+    await page.setViewportSize(size)
+    // The board really scrolls sideways, so there is a right end to be covered.
+    expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth }))
+    await expect.poll(() => scroller.evaluate((el) => Math.round(el.scrollLeft + el.clientWidth - el.scrollWidth))).toBe(0)
+
+    const t = (await tab.boundingBox())!
+    const s = (await scroller.boundingBox())!
+    // Sanity: the tab sits inside the scroller's box, so the comparisons below mean something.
+    expect(t.y).toBeGreaterThanOrEqual(s.y)
+    expect(t.y + t.height).toBeLessThanOrEqual(s.y + s.height)
+    expect(overlaps(t, { x: s.x, y: s.y + s.height - 24, width: s.width, height: 24 })).toBe(false)
+
+    const lastColumn = page.getByRole('main').getByRole('region').last()
+    const menu = lastColumn.getByRole('button', { name: 'Column menu' })
+    await expect(menu).toBeVisible()
+    expect(overlaps(t, (await menu.boundingBox())!)).toBe(false)
+  }
 })
