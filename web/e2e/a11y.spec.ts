@@ -96,6 +96,16 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await audit(page)).toEqual([])
     })
 
+    test('axe: discard changes confirm', async ({ page }) => {
+      await demoLogin(page, 'Bob (member)')
+      await expect(page.getByTestId('card').first()).toBeVisible()
+      await page.getByTestId('card').first().click()
+      await page.getByRole('dialog').getByLabel('Description').fill('Unsaved words')
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+      await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toBeVisible()
+      expect(await audit(page)).toEqual([])
+    })
+
     test('axe: board menu open (owner)', async ({ page }) => {
       await demoLogin(page, 'Alice (owner)')
       await expect(page.getByTestId('card').first()).toBeVisible()

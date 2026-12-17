@@ -50,6 +50,9 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       // A close event queued by an effect cleanup (StrictMode re-run) can arrive after the dialog reopened.
       if (el.open) return
       onCloseRef.current()
+      // A guarded close (unsaved-changes confirm) leaves this component rendered with open: reopen the
+      // native dialog so React does not keep showing a hidden one.
+      if (el.isConnected && !el.open) el.showModal()
     }
     // The dialog element itself can scroll (overflow-y-auto), so a drag that starts in a field and ends
     // on the backdrop also clicks the dialog. Close only for a press that began on the backdrop too.

@@ -13,9 +13,9 @@ import { useMembers } from '../teams/api'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
 import { addComment, deleteComment, editComment, useComments } from './api'
 
-type Props = { cardId: string; cardTitle: string; teamId: string; boardId: string; role: Role | null }
+type Props = { cardId: string; cardTitle: string; teamId: string; boardId: string; role: Role | null; onDirtyChange?: (dirty: boolean) => void }
 
-export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
+export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChange }: Props) {
   const { user } = useAuth()
   const showAction = useShowAction()
   const qc = useQueryClient()
@@ -24,6 +24,11 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role }: Props) {
   const [body, setBody] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const savedBody = comments.data?.find((c) => c.id === editingId)?.body
+  const dirty = body.trim() !== '' || (editingId !== null && savedBody !== undefined && draft !== savedBody)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
   const liveComment = useLiveAction('card.comment', { idleMs: COMMENT_IDLE_MS })
   const typing = typingOn(useLiveSignals(boardId), cardId, useLiveMe())
 

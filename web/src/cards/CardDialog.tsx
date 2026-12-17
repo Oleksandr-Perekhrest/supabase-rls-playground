@@ -12,6 +12,7 @@ import { useMembers, useMyRole } from '../teams/api'
 import { deleteCard, updateCard } from './api'
 import { Attachments } from './Attachments'
 import { Comments } from './Comments'
+import { isCardDirty, type CardDraft } from './dirty'
 import { DialogHeader } from './DialogHeader'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Modal } from '../ui/Modal'
@@ -90,6 +91,14 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const [description, setDescription] = useState(card.description)
   const [assigneeId, setAssigneeId] = useState(card.assignee_id ?? '')
   const [confirming, setConfirming] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+  const [commentsDirty, setCommentsDirty] = useState(false)
+  // Snapshot at mount: the live card changes under Realtime, which must not make an untouched form dirty.
+  const [saved] = useState<CardDraft>(() => ({
+    title: card.title,
+    description: card.description,
+    assigneeId: card.assignee_id ?? '',
+  }))
   const liveEdit = useLiveAction('card.edit')
 
   const canEdit = showAction(role, 'card.edit')
@@ -118,6 +127,16 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   })
 
   function close() {
+    if (commentsDirty || isCardDirty(saved, { title, description, assigneeId })) {
+      setDiscarding(true)
+      return
+    }
+    liveEdit.end()
+    onClose()
+  }
+
+  function discard() {
+    setDiscarding(false)
     liveEdit.end()
     onClose()
   }
@@ -221,9 +240,28 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
               onCancel={() => setConfirming(false)}
             />
           )}
+          {discarding && (
+            <ConfirmDialog
+              label="Discard changes?"
+              message="You have unsaved changes on this card."
+              confirmLabel="Discard"
+              cancelLabel="Keep editing"
+              onConfirm={discard}
+              onCancel={() => setDiscarding(false)}
+            />
+          )}
         </>
       }
-      comments={<Comments cardId={card.id} cardTitle={card.title} teamId={board.team_id} boardId={board.id} role={role} />}
+      comments={
+        <Comments
+          cardId={card.id}
+          cardTitle={card.title}
+          teamId={board.team_id}
+          boardId={board.id}
+          role={role}
+          onDirtyChange={setCommentsDirty}
+        />
+      }
     />
   )
 }

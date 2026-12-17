@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { inviteAndJoin, signUp } from './helpers'
+import { inviteAndJoin, logIn, signUp } from './helpers'
 
 async function createTeamAndBoard(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Create team' }).click()
@@ -225,4 +225,106 @@ test('an expanded dialog fits a phone', async ({ page }) => {
   const description = await dialog.getByLabel('Description').boundingBox()
   const comments = await dialog.getByRole('region', { name: 'Comments' }).boundingBox()
   expect(comments!.y).toBeGreaterThan(description!.y)
+})
+
+test('closing with unsaved changes asks first', async ({ page }) => {
+  await setup(page, 'Dirty Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Title').fill('Changed')
+  await page.keyboard.press('Escape')
+  const confirm = page.getByRole('dialog', { name: 'Discard changes?' })
+  await expect(confirm).toBeVisible()
+  await expect(confirm.getByText('You have unsaved changes on this card.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('Title')).toHaveValue('Changed')
+  await expect(dialog.locator(':focus')).toHaveCount(1)
+
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await confirm.getByRole('button', { name: 'Discard' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Task one' })).toBeVisible()
+})
+
+test('a typed comment also counts as unsaved', async ({ page }) => {
+  await setup(page, 'Comment Dirty Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Add a comment').fill('Half a thought')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toBeVisible()
+})
+
+test('a clean dialog closes without asking', async ({ page }) => {
+  await setup(page, 'Clean Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toHaveCount(0)
+})
+
+test('a card deleted elsewhere while dirty closes without asking', async ({ page, browser }) => {
+  const { email, password } = await signUp(page, 'Gone Owner')
+  await createTeamAndBoard(page)
+  await addCard(page, 'To do', 'Task one')
+  const boardUrl = page.url()
+  const other = await browser.newContext()
+  const otherPage = await other.newPage()
+  await logIn(otherPage, email, password)
+  await expect(otherPage).toHaveURL(/\/teams$/)
+  await otherPage.goto(boardUrl)
+
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Title').fill('Changed')
+
+  await otherPage.getByRole('button', { name: 'Task one' }).click()
+  await otherPage.getByRole('dialog', { name: 'Task one' }).getByRole('button', { name: 'Delete card' }).click()
+  await otherPage.getByRole('dialog', { name: 'Delete card' }).getByRole('button', { name: 'Confirm delete' }).click()
+
+  const gone = page.getByRole('dialog', { name: 'Card not found' })
+  await expect(gone).toBeVisible()
+  await gone.getByRole('button', { name: 'Close' }).click()
+  await expect(gone).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toHaveCount(0)
+  await other.close()
+})
+
+test('a remote rename does not make a clean dialog dirty', async ({ page, browser }) => {
+  const { email, password } = await signUp(page, 'Rename Owner')
+  await createTeamAndBoard(page)
+  await addCard(page, 'To do', 'Task one')
+  const boardUrl = page.url()
+  const other = await browser.newContext()
+  const otherPage = await other.newPage()
+  await logIn(otherPage, email, password)
+  await expect(otherPage).toHaveURL(/\/teams$/)
+  await otherPage.goto(boardUrl)
+
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await expect(dialog).toBeVisible()
+
+  await otherPage.getByRole('button', { name: 'Task one' }).click()
+  const otherDialog = otherPage.getByRole('dialog', { name: 'Task one' })
+  await otherDialog.getByLabel('Title').fill('Renamed elsewhere')
+  await otherDialog.getByRole('button', { name: 'Save' }).click()
+  await expect(otherDialog).toHaveCount(0)
+
+  await expect(page.getByRole('button', { name: 'Renamed elsewhere' })).toBeVisible()
+  // The dialog's accessible name follows the live card title.
+  const renamed = page.getByRole('dialog', { name: 'Renamed elsewhere' })
+  await renamed.getByRole('button', { name: 'Close' }).click()
+  await expect(renamed).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toHaveCount(0)
+  await other.close()
 })
