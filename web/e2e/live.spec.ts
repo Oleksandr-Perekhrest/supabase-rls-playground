@@ -7,7 +7,7 @@ import { inviteAndJoin, signUp } from './helpers'
 // Owner (a) and member (b) on one board, each in their own browser context.
 const addCard = (page: Page, title: string) => addCardTo(page, 'To do', title)
 
-async function twoWindows(page: Page, browser: import('@playwright/test').Browser) {
+async function twoWindows(page: Page, browser: import('@playwright/test').Browser, opts: { memberOpensBoard?: boolean } = {}) {
   await signUp(page, 'Live Owner')
   await page.getByRole('button', { name: 'Create team' }).click()
   await page.getByLabel('Team name').fill('Signal Team')
@@ -27,9 +27,14 @@ async function twoWindows(page: Page, browser: import('@playwright/test').Browse
   await inviteAndJoin(page, teamId, 'member', member)
   await member.getByRole('link', { name: 'Signal Board' }).click()
   await expect(member.getByRole('region', { name: 'To do' })).toBeVisible()
-  await page.goto(member.url())
+  const boardUrl = member.url()
+  if (opts.memberOpensBoard === false) {
+    await member.goBack()
+    await expect(member.getByRole('link', { name: 'Signal Board' })).toBeVisible()
+  }
+  await page.goto(boardUrl)
   await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
-  return { member, context }
+  return { member, context, boardUrl }
 }
 
 test('the open create dialog shows a skeleton in the other window until it creates or closes', async ({ page, browser }) => {
@@ -316,4 +321,39 @@ test('an Olena ghost attempt is announced, denied by RLS, logged and cleared', a
   } finally {
     await tick.catch(() => {})
   }
+})
+
+test('the side-panel tab counts the others on the board', async ({ page, browser }) => {
+  const { member, context, boardUrl } = await twoWindows(page, browser, { memberOpensBoard: false })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: 'Hide side panel' }).click()
+  await expect(page.getByRole('button', { name: 'Show side panel', exact: true })).toBeVisible()
+  await member.goto(boardUrl)
+  await expect(member.getByRole('region', { name: 'To do' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show side panel, 1 other on this board' })).toBeVisible({ timeout: 10_000 })
+  await context.close()
+})
+
+test('the tab does not cover the last column menu on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await signUp(page, 'Phone Owner')
+  await page.getByRole('button', { name: 'Create team' }).click()
+  await page.getByLabel('Team name').fill('Phone Team')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Phone Team' }).click()
+  await page.getByRole('button', { name: 'New board' }).click()
+  await page.getByLabel('Board name').fill('Phone Board')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('link', { name: 'Phone Board' }).click()
+  await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
+  const tab = page.getByRole('button', { name: /^Show side panel/ })
+  await expect(tab).toBeVisible()
+  const t = (await tab.boundingBox())!
+  const overlaps = (b: { x: number; y: number; width: number; height: number }) =>
+    t.x < b.x + b.width && t.x + t.width > b.x && t.y < b.y + b.height && t.y + t.height > b.y
+  const menu = page.getByRole('region', { name: 'To do' }).getByRole('button', { name: 'Column menu' })
+  await expect(menu).toBeVisible()
+  expect(overlaps((await menu.boundingBox())!)).toBe(false)
+  const scroller = (await page.getByTestId('board-scroller').boundingBox())!
+  expect(overlaps({ x: scroller.x, y: scroller.y + scroller.height - 24, width: scroller.width, height: 24 })).toBe(false)
 })

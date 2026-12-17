@@ -149,7 +149,7 @@ for (const theme of ['light', 'dark'] as const) {
       const strip = page.getByRole('button', { name: 'Open RLS panel' })
       await expect(strip).toContainText('NO ATTEMPT YET')
       expect(await audit(page)).toEqual([])
-      await page.getByRole('button', { name: 'RLS & activity' }).click()
+      await page.getByRole('button', { name: /^Show side panel/ }).click()
       const drawer = page.getByRole('dialog', { name: 'Side panel' })
       await drawer.getByLabel('Try forbidden actions').check()
       await page.keyboard.press('Escape')

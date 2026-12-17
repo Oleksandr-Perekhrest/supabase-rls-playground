@@ -74,6 +74,14 @@ export function ArrowLeftIcon(p: P) {
   )
 }
 
+export function ChevronLeftIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M15 5l-7 7 7 7" />
+    </Icon>
+  )
+}
+
 export function ChevronDownIcon(p: P) {
   return (
     <Icon {...p}>

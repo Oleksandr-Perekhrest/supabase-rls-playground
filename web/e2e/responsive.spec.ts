@@ -11,7 +11,7 @@ test.describe('two tabs side by side', () => {
     await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
     await expect(page.getByRole('complementary', { name: 'RLS demo panel' })).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'RLS & activity' }).click()
+    await page.getByRole('button', { name: /^Show side panel/ }).click()
     const drawer = page.getByRole('dialog', { name: 'Side panel' })
     await expect(drawer).toBeVisible()
     await drawer.getByLabel('Try forbidden actions').check()
