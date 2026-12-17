@@ -151,8 +151,7 @@ test('revisiting a board does not animate it as new', async ({ page }) => {
     await expect(page.getByRole('region', { name: 'Done' })).toBeVisible()
     await addCard(page, `${name} card`)
     urls[name] = page.url()
-    // Opening the create dialog pushed ?new= onto the history: step back past it to the team page.
-    await page.goBack()
+    // The create dialog replaces the history entry (Back must not close a draft): one step to the team page.
     await page.goBack()
   }
   // Both boards are cached now. The route has no board-to-board link, so move between them
@@ -280,8 +279,11 @@ test('the demo board shows the ghosts', async ({ page }) => {
   const list = page.getByRole('list', { name: 'On this board' })
   const dan = list.getByRole('listitem', { name: 'Dan (ghost)' })
   await expect(dan).toBeVisible()
-  await expect(dan).toContainText('Dan')
-  await expect(dan).toContainText('ghost')
+  // One line of icons: the name shows in a tooltip on hover.
+  await expect(page.getByRole('heading', { name: 'On board:' })).toBeVisible()
+  await expect(dan.getByTestId('presence-tooltip')).toBeHidden()
+  await dan.hover()
+  await expect(dan.getByTestId('presence-tooltip')).toHaveText('Dan (ghost)')
   await expect(list.getByRole('listitem', { name: 'Olena (ghost)' })).toBeVisible()
   await expect(page.getByRole('banner').getByRole('list', { name: 'On this board' })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('list', { name: 'On this board' })).toHaveCount(0)

@@ -129,17 +129,26 @@ and `AppLayout`. Focus returns to the tab when the panel is hidden.
 
 ### 3.4 Presence in the side panel
 
-- A new rail section "On this board", between the RLS panel and Departures.
-- It is a list with one row per entry:
-  - a person: a user icon and the name;
-  - yourself: "You";
-  - the same account in several browsers: "Alice ×2";
-  - a ghost: a ghost icon, the name, and a muted "ghost" note.
-- It shows at most 8 rows, then "and N more".
-- The list keeps the accessible name **`On this board`**.
-- On the public board (signed out, no rail), the compact header row stays, but with the user and
-  ghost icons instead of letters.
+Revised by the owner after using it: one line instead of a list of rows.
+
+- A rail section between the RLS panel and Departures: the label "On board:" and, on the same line, one
+  icon per entry. A person gets a user icon, a ghost a ghost icon (dashed border), yourself a `live`
+  border.
+- The name shows in a tooltip on hover and on keyboard focus: "You", "Alice", "Alice ×2" (one account in
+  several browsers), "Dan (ghost)".
+- When not every icon fits on the line, the icons that fit stay and a "…" button follows. Pressing it
+  wraps all icons onto the next lines, and the button turns into a "show fewer" chevron
+  (`aria-expanded`).
+- The list keeps the accessible name **`On this board`**; each item is named by its tooltip text.
+- On the public board (signed out, no rail), the compact header row stays, with the same icon chips.
 - The letter-chip `PresenceRow` and its tooltip are removed from the board header.
+
+### 3.5 Escape
+
+The dialogs own Escape: the topmost dialog handles the keydown and cancels its default. Chrome skips
+the `cancel` event on a repeated close request with no user activation in between and closes the
+dialog outright, which bypassed the unsaved-changes guard on the third Escape (found by the owner in
+real Chrome).
 
 ## 4. Approaches considered
 
