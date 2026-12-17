@@ -71,6 +71,47 @@ test('the column menu Add card opens the same form', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'In progress' }).getByRole('button', { name: 'Menu card' })).toBeVisible()
 })
 
+test('a New card draft survives another tab deleting the column it started in', async ({ page }) => {
+  await signUp(page, 'Draft Keeper')
+  await createTeamAndBoard(page)
+  await page.getByRole('region', { name: 'To do' }).getByRole('button', { name: 'Add card' }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
+  await form.getByLabel('Column').selectOption({ label: 'In progress' })
+  await form.getByLabel('Title').fill('Kept draft')
+
+  const other = await page.context().newPage()
+  await other.goto(page.url().split('?')[0]!)
+  const doomed = other.getByRole('region', { name: 'To do' })
+  await doomed.getByRole('button', { name: 'Column menu' }).click()
+  await doomed.getByRole('menuitem', { name: 'Delete column' }).click()
+  await other.getByRole('dialog', { name: 'Delete column' }).getByRole('button', { name: 'Delete column' }).click()
+  await expect(page.getByRole('region', { name: 'To do' })).toHaveCount(0)
+  await other.close()
+
+  await expect(form.getByRole('heading', { name: 'New card in In progress' })).toBeVisible()
+  await expect(form.getByLabel('Title')).toHaveValue('Kept draft')
+  await form.getByRole('button', { name: 'Create card' }).click()
+  await page.getByRole('dialog', { name: 'Kept draft' }).getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('region', { name: 'In progress' }).getByRole('button', { name: 'Kept draft' })).toBeVisible()
+})
+
+test('Save keeps the dialog open while a comment is typed but not sent', async ({ page }) => {
+  await setup(page, 'Unsent Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Add a comment').fill('Not sent yet')
+  await dialog.getByLabel('Description').fill('Saved text')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+  await expect(dialog.getByLabel('Add a comment')).toHaveValue('Not sent yet')
+  // The card itself is saved: only the comment still asks.
+  await dialog.getByLabel('Add a comment').fill('')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'Task one' }).click()
+  await expect(dialog.getByLabel('Description')).toHaveValue('Saved text')
+})
+
 test('edit title and description', async ({ page }) => {
   await setup(page, 'Edit Owner')
   await page.getByRole('button', { name: 'Task one' }).click()
@@ -324,7 +365,9 @@ test('closing with unsaved changes asks first', async ({ page }) => {
   await setup(page, 'Dirty Owner')
   await page.getByRole('button', { name: 'Task one' }).click()
   const dialog = page.getByRole('dialog', { name: 'Task one' })
-  await dialog.getByLabel('Title').fill('Changed')
+  // Typed, not filled: real key presses are user activation, which changes how Chrome treats Escape.
+  await dialog.getByLabel('Title').clear()
+  await dialog.getByLabel('Title').pressSequentially('Changed')
   await page.keyboard.press('Escape')
   const confirm = page.getByRole('dialog', { name: 'Discard changes?' })
   await expect(confirm).toBeVisible()
@@ -334,6 +377,28 @@ test('closing with unsaved changes asks first', async ({ page }) => {
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel('Title')).toHaveValue('Changed')
   await expect(dialog.locator(':focus')).toHaveCount(1)
+  // Escape is not user activation: on a repeated close request Chrome skips the cancel event and closes
+  // the dialog outright (seen in real Chrome on the third Escape; Playwright input does not trigger it).
+  // So the app must own Escape: every Escape keydown is handled (default prevented), leaving the browser
+  // nothing to close.
+  await page.evaluate(() => {
+    const w = window as unknown as { escapes: boolean[] }
+    w.escapes = []
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') w.escapes.push(e.defaultPrevented)
+    })
+  })
+  await page.keyboard.press('Escape')
+  await expect(confirm).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(confirm).toBeVisible()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0)
+  await expect(dialog.getByLabel('Title')).toHaveValue('Changed')
+  expect(await page.evaluate(() => (window as unknown as { escapes: boolean[] }).escapes)).toEqual([true, true, true, true])
 
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(confirm).toBeVisible()

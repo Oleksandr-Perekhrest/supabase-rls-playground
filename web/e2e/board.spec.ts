@@ -251,6 +251,8 @@ test('a card button reads title plus assignee only when assigned', async ({ page
 })
 
 async function longColumn(page: Page): Promise<void> {
+  // 15 cards through the full New card dialog take ~16s alone, past the 30s timeout under a parallel run.
+  test.slow()
   await page.setViewportSize({ width: 1280, height: 720 })
   await signUp(page, 'Scroll Owner')
   await createTeamAndBoard(page)

@@ -20,6 +20,9 @@ const VARIANTS = {
   sheet: 'm-0 ml-auto h-dvh max-h-none w-full max-w-[380px] starting:open:translate-x-4',
 }
 
+// Open modals, topmost last: Escape belongs to the topmost one only.
+const stack: HTMLDialogElement[] = []
+
 function isOutside(el: HTMLElement, e: MouseEvent): boolean {
   const r = el.getBoundingClientRect()
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
@@ -72,6 +75,15 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       if (e.target !== e.currentTarget || !startedOnBackdrop || !isOutside(el, e)) return
       onCloseRef.current()
     }
+    // Escape is ours, not the browser's. Chrome skips the cancel event on a repeated close request with no
+    // user activation in between and closes the dialog outright, which bypassed the unsaved-changes guard.
+    // Cancelling the keydown stops that close request; a menu inside handles its own Escape first (it
+    // listens in the capture phase and marks the event handled).
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || stack[stack.length - 1] !== el) return
+      e.preventDefault()
+      onCloseRef.current()
+    }
     // A native modal dialog lets Tab walk out to the browser chrome; wrap it inside instead.
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || e.defaultPrevented) return
@@ -92,12 +104,14 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
       }
     }
     el.addEventListener('keydown', onKeyDown)
+    document.addEventListener('keydown', onEscape)
     el.addEventListener('cancel', onCancel)
     el.addEventListener('close', onNativeClose)
     el.addEventListener('pointerdown', onPointerDown)
     el.addEventListener('click', onClick)
     if (!el.open) el.showModal()
     shown.current = true
+    stack.push(el)
     // Only this dialog's own target: a nested dialog's data-autofocus belongs to the nested one.
     Array.from(el.querySelectorAll<HTMLElement>('[data-autofocus]'))
       .find((n) => n.closest('dialog') === el)
@@ -105,6 +119,8 @@ export function Modal({ label, open, onClose, children, variant = 'center', clas
 
     return () => {
       el.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('keydown', onEscape)
+      stack.splice(stack.indexOf(el), 1)
       el.removeEventListener('cancel', onCancel)
       el.removeEventListener('close', onNativeClose)
       el.removeEventListener('pointerdown', onPointerDown)

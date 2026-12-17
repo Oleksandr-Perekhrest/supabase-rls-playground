@@ -565,7 +565,7 @@ function BoardView({ board }: { board: Board }) {
                 role={role}
                 memberNames={memberNames}
                 onOpenCard={(cardId) => setSearchParams({ card: cardId })}
-                onAddCard={(columnId) => setSearchParams({ new: columnId })}
+                onAddCard={(columnId) => setSearchParams({ new: columnId }, { replace: true })}
               />
               ),
             )}

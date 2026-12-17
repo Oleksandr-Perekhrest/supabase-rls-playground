@@ -81,7 +81,8 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
       qc.setQueryData<Comment[]>(['comments', cardId], (list) =>
         list?.map((c) => (c.id === v.id ? { ...c, body: v.body } : c)),
       )
-      setEditingId(null)
+      // Only if the editor is still on this comment: the user may have moved on to edit another meanwhile.
+      setEditingId((current) => (current === v.id ? null : current))
       await refresh()
     },
   })
