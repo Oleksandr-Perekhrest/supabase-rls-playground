@@ -1,20 +1,12 @@
-import { presenceAvatars, type Avatar } from './presence'
+import type { ReactNode } from 'react'
+import { GhostIcon, UserIcon } from '../ui/icons'
+import { avatarLabel as label, presenceAvatars } from './presence'
 import { useBoardGhosts } from './useBoardGhosts'
-import { usePresence } from './BoardLiveProvider'
-import { useLiveMe } from './store'
+import { useLiveMe, usePresenceState } from './store'
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('')
-
-const label = (a: Avatar) => (a.self ? 'You' : a.ghost ? `${a.name} (ghost)` : a.count > 1 ? `${a.name} ×${a.count}` : a.name)
 
 export function PresenceRow({ boardId }: { boardId: string }) {
-  const presence = usePresence()
+  const presence = usePresenceState(boardId)
   const ghosts = useBoardGhosts(boardId)
   const me = useLiveMe()
   const { shown, more } = presenceAvatars(presence, ghosts, me)
@@ -27,7 +19,7 @@ export function PresenceRow({ boardId }: { boardId: string }) {
             name={label(a)}
             className={a.self ? 'border-live' : a.ghost ? 'border-dashed border-line' : 'border-line'}
           >
-            {initials(a.name)}
+            {a.ghost ? <GhostIcon /> : <UserIcon />}
           </Chip>
         </li>
       ))}
@@ -41,7 +33,7 @@ export function PresenceRow({ boardId }: { boardId: string }) {
 }
 
 // Focusable, so keyboard and touch users get the name too: the tooltip shows on hover and focus.
-function Chip({ name, className, children }: { name: string; className: string; children: string }) {
+function Chip({ name, className, children }: { name: string; className: string; children: ReactNode }) {
   return (
     <span
       role="img"

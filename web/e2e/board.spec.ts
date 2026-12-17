@@ -77,7 +77,7 @@ test('add a column', async ({ page }) => {
   await page.getByRole('button', { name: 'Add column' }).click()
   await page.getByLabel('Column name').fill('Review')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByRole('region').last()).toHaveAccessibleName('Review')
+  await expect(page.getByRole('main').getByRole('region').last()).toHaveAccessibleName('Review')
 })
 
 test('a viewer sees no add controls', async ({ page, browser }) => {
@@ -274,7 +274,7 @@ test('a long column scrolls inside itself', async ({ page }) => {
 test('column menu offers Add card', async ({ page }) => {
   await signUp(page, 'Menu Owner')
   await createTeamAndBoard(page)
-  const region = page.getByRole('region').first()
+  const region = page.getByRole('main').getByRole('region').first()
   await region.getByRole('button', { name: 'Column menu' }).click()
   await region.getByRole('menuitem', { name: 'Add card' }).click()
   const dialog = page.getByRole('dialog', { name: 'New card' })
@@ -393,7 +393,7 @@ test('keyboard reorders within a column', async ({ page }) => {
 })
 
 const columnOrder = (page: Page) =>
-  page.getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+  page.getByRole('main').getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
 
 test('columns reorder by dragging the handle', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

@@ -191,4 +191,13 @@ test('a signed-out visitor on the demo public board sees the ghosts', async ({ p
   const here = page.getByRole('list', { name: 'On this board' })
   await expect(here).toContainText('Dan (ghost)')
   await expect(here).toContainText('Olena (ghost)')
+  await expect(here.getByRole('listitem', { name: 'Dan (ghost)' })).toBeVisible()
+  // Keyboard focus reveals the name.
+  const dan = here.getByRole('listitem', { name: 'Dan (ghost)' })
+  await expect(dan.getByTestId('presence-tooltip')).toBeHidden()
+  await dan.getByRole('img').focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(dan.getByTestId('presence-tooltip')).toBeVisible()
+  await expect(dan.getByTestId('presence-tooltip')).toHaveText('Dan (ghost)')
 })

@@ -225,8 +225,8 @@ test('a forbidden column drag snaps back and is explained', async ({ page }) => 
   await page.setViewportSize({ width: 1440, height: 900 })
   await demoLogin(page, 'Victor (viewer)')
   await openProductLaunch(page)
-  const order = () => page.getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
-  await expect(page.getByRole('region').first()).toBeVisible()
+  const order = () => page.getByRole('main').getByRole('region').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+  await expect(page.getByRole('main').getByRole('region').first()).toBeVisible()
   await expect(page.getByRole('button', { name: /^Move column / })).toHaveCount(0)
   const before = await order()
   const last = before.at(-1)!

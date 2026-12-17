@@ -32,6 +32,15 @@ export function UserIcon(p: P) {
   )
 }
 
+export function GhostIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M5 21V4h14v17l-3.5-3L12 21l-3.5-3z" />
+      <path d="M9 10h.01M15 10h.01" strokeWidth={4} />
+    </Icon>
+  )
+}
+
 export function SunIcon(p: P) {
   return (
     <Icon {...p}>

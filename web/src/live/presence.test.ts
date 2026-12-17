@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePresenceMeta, presenceAvatars, type PresenceMeta } from './presence'
+import { MAX_PRESENCE_ROWS, othersCount, parsePresenceMeta, presenceAvatars, type PresenceMeta } from './presence'
 
 const me = { userId: 'u1', clientId: 'c1', tabId: 't1' }
 const meta = (userId: string, name: string, clientId: string): PresenceMeta => ({ userId, name, clientId })
@@ -38,6 +38,34 @@ describe('presenceAvatars', () => {
     const { shown, more } = presenceAvatars(state, [], me)
     expect(shown).toHaveLength(5)
     expect(more).toBe(2)
+  })
+})
+
+describe('presenceAvatars with a larger max', () => {
+  it('shows MAX_PRESENCE_ROWS and reports the rest', () => {
+    const state = Object.fromEntries(
+      Array.from({ length: 10 }, (_, i) => [`k${i}`, [meta(`u${i + 2}`, `P${i}`, `c${i}`)]]),
+    )
+    const { shown, more } = presenceAvatars(state, [], me, MAX_PRESENCE_ROWS)
+    expect(MAX_PRESENCE_ROWS).toBe(8)
+    expect(shown).toHaveLength(8)
+    expect(more).toBe(2)
+  })
+})
+
+describe('othersCount', () => {
+  it('excludes my own userId, even from another clientId', () => {
+    expect(othersCount({ k1: [meta('u1', 'Me', 'c9')], k2: [meta('u2', 'Bob', 'a')] }, [], me)).toBe(1)
+  })
+  it('counts each other user once', () => {
+    expect(othersCount({ k1: [meta('u2', 'Bob', 'a')], k2: [meta('u2', 'Bob', 'b')] }, [], me)).toBe(1)
+  })
+  it('adds the ghosts', () => {
+    expect(othersCount({ k1: [meta('u2', 'Bob', 'a')] }, ['Dan', 'Olena'], me)).toBe(3)
+  })
+  it('ignores invalid entries', () => {
+    const state = { bad: [{}, null, 'junk'], notArray: 'nope', ok: [meta('u2', 'Bob', 'a')] } as unknown as Record<string, unknown>
+    expect(othersCount(state, [], me)).toBe(1)
   })
 })
 

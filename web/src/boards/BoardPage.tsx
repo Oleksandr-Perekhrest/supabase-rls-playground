@@ -24,7 +24,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { BoardLiveProvider } from '../live/BoardLiveProvider'
 import { LiveSkeleton } from '../live/LiveSkeleton'
-import { PresenceRow } from '../live/PresenceRow'
 import { addingColumns } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
 import { useLiveAction } from '../live/useLiveAction'
@@ -404,7 +403,6 @@ function BoardView({ board }: { board: Board }) {
         <h1 title={board.name} className="min-w-0 max-w-full truncate font-sign text-3xl font-bold uppercase tracking-wide">
           {board.name}
         </h1>
-        <PresenceRow boardId={board.id} />
         {board.is_public && (
           <>
             <span className="border border-allowed px-2 py-0.5 font-sign text-sm font-semibold uppercase tracking-wider text-allowed">

@@ -12,11 +12,8 @@ import { deniedAnnouncements } from './signals'
 import { liveStore, useLiveMe } from './store'
 
 type Send = (m: Omit<LiveMessage, 'v' | 'actor'>) => void
-// Raw presence state from other clients: unchecked until presenceAvatars parses each entry.
-type LiveContext = { send: Send; presence: Record<string, unknown> }
-
 const noSend: Send = () => undefined
-const Context = createContext<LiveContext>({ send: noSend, presence: {} })
+const Context = createContext<Send>(noSend)
 
 // One private Realtime channel per board (topic board:<uuid>), authorized by the board_live_receive
 // and board_live_send policies on realtime.messages. It carries the Postgres Changes invalidations,
@@ -35,7 +32,6 @@ export function BoardLiveProvider({
   const name = useProfile().data?.display_name ?? null
   const myClientId = useMemo(() => clientId(browserStorage()), [])
   const [channel, setChannel] = useState<RealtimeChannel | null>(null)
-  const [presence, setPresence] = useState<Record<string, unknown>>({})
   const channelRef = useRef<RealtimeChannel | null>(null)
   const me = useLiveMe()
   const meRef = useRef(me)
@@ -134,7 +130,7 @@ export function BoardLiveProvider({
         if (m) store.dispatch(m, Date.now())
       })
       .on('presence', { event: 'sync' }, () => {
-        setPresence(ch.presenceState())
+        store.setPresence(ch.presenceState())
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
@@ -155,7 +151,7 @@ export function BoardLiveProvider({
       clearInterval(ticker)
       if (channelRef.current === ch) channelRef.current = null
       setChannel((c) => (c === ch ? null : c))
-      setPresence({})
+      store.setPresence({})
       store.clear()
       void supabase.removeChannel(ch)
     }
@@ -185,9 +181,8 @@ export function BoardLiveProvider({
     }
   }, [])
 
-  const value = useMemo(() => ({ send, presence }), [send, presence])
   return (
-    <Context.Provider value={value}>
+    <Context.Provider value={send}>
       {children}
       <div role="status" className="sr-only">
         {announcement}
@@ -199,10 +194,5 @@ export function BoardLiveProvider({
 // No-op when signed out, before the profile loads, while not SUBSCRIBED, or receive-only.
 // oxlint-disable-next-line react/only-export-components
 export function useLiveSend(): Send {
-  return useContext(Context).send
-}
-
-// oxlint-disable-next-line react/only-export-components
-export function usePresence(): Record<string, unknown> {
-  return useContext(Context).presence
+  return useContext(Context)
 }

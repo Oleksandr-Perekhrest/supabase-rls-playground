@@ -18,10 +18,26 @@ export function parsePresenceMeta(raw: unknown): PresenceMeta | null {
   return { userId, name, clientId }
 }
 
+export const MAX_PRESENCE_ROWS = 8
+
+// Distinct valid users other than me, plus the ghosts.
+export function othersCount(state: Record<string, unknown>, ghosts: string[], me: Me): number {
+  const users = new Set<string>()
+  for (const metas of Object.values(state)) {
+    if (!Array.isArray(metas)) continue
+    for (const raw of metas) {
+      const m = parsePresenceMeta(raw)
+      if (m && m.userId !== me.userId) users.add(m.userId)
+    }
+  }
+  return users.size + ghosts.length
+}
+
 export function presenceAvatars(
   state: Record<string, unknown>,
   ghosts: string[],
   me: Me,
+  max: number = MAX_AVATARS,
 ): { shown: Avatar[]; more: number } {
   const byUser = new Map<string, { name: string; clients: Set<string> }>()
   for (const metas of Object.values(state)) {
@@ -50,5 +66,9 @@ export function presenceAvatars(
     ghost: true,
   }))
   const all = [...people, ...ghostAvatars]
-  return { shown: all.slice(0, MAX_AVATARS), more: Math.max(0, all.length - MAX_AVATARS) }
+  return { shown: all.slice(0, max), more: Math.max(0, all.length - max) }
 }
+
+// Row and chip name, shared by the rail list and the public header row.
+export const avatarLabel = (a: Avatar) =>
+  a.self ? 'You' : a.ghost ? `${a.name} (ghost)` : a.count > 1 ? `${a.name} ×${a.count}` : a.name

@@ -255,6 +255,9 @@ test('both people appear on the board', async ({ page, browser }) => {
   const list = member.getByRole('list', { name: 'On this board' })
   await expect(list.getByRole('listitem', { name: 'You', exact: true })).toBeVisible()
   await expect(list.getByRole('listitem', { name: 'Live Owner', exact: true })).toBeVisible()
+  // The list lives in the side panel, not on the board or in its header.
+  await expect(member.getByRole('main').getByRole('list', { name: 'On this board' })).toHaveCount(0)
+  await expect(member.getByRole('banner').getByRole('list', { name: 'On this board' })).toHaveCount(0)
   await context.close()
 })
 
@@ -270,16 +273,13 @@ test('a live action shows as a LIVE departure', async ({ page, browser }) => {
 test('the demo board shows the ghosts', async ({ page }) => {
   await demoLogin(page, 'Bob (member)')
   const list = page.getByRole('list', { name: 'On this board' })
-  await expect(list.getByRole('listitem', { name: 'Dan (ghost)' })).toBeVisible()
-  await expect(list.getByRole('listitem', { name: 'Olena (ghost)' })).toBeVisible()
-  // Keyboard focus reveals the name.
   const dan = list.getByRole('listitem', { name: 'Dan (ghost)' })
-  await expect(dan.getByTestId('presence-tooltip')).toBeHidden()
-  await dan.getByRole('img').focus()
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Tab')
-  await expect(dan.getByTestId('presence-tooltip')).toBeVisible()
-  await expect(dan.getByTestId('presence-tooltip')).toHaveText('Dan (ghost)')
+  await expect(dan).toBeVisible()
+  await expect(dan).toContainText('Dan')
+  await expect(dan).toContainText('ghost')
+  await expect(list.getByRole('listitem', { name: 'Olena (ghost)' })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('list', { name: 'On this board' })).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('list', { name: 'On this board' })).toHaveCount(0)
 })
 
 test('an Olena ghost attempt is announced, denied by RLS, logged and cleared', async ({ page }) => {
