@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addCard } from './cards'
 import { inviteAndJoin, logIn, signUp } from './helpers'
 
 async function createTeamAndBoard(page: Page): Promise<string> {
@@ -16,20 +17,59 @@ async function createTeamAndBoard(page: Page): Promise<string> {
   return teamId
 }
 
-async function addCard(page: Page, column: string, title: string): Promise<void> {
-  const region = page.getByRole('region', { name: column })
-  await region.getByRole('button', { name: 'Add card' }).click()
-  await region.getByLabel('Card title').fill(title)
-  await region.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(region.getByRole('button', { name: title })).toBeVisible()
-}
-
 async function setup(page: Page, owner: string, title = 'Task one'): Promise<string> {
   await signUp(page, owner)
   const teamId = await createTeamAndBoard(page)
   await addCard(page, 'To do', title)
   return teamId
 }
+
+test('Add card is the last tile and opens the full form', async ({ page }) => {
+  await signUp(page, 'Full Owner')
+  await createTeamAndBoard(page)
+  const region = page.getByRole('region', { name: 'To do' })
+  await expect(region.getByRole('listitem').last().getByRole('button', { name: 'Add card' })).toBeVisible()
+  await region.getByRole('button', { name: 'Add card' }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
+  await expect(form.getByRole('heading', { name: 'New card in To do' })).toBeVisible()
+  await form.getByLabel('Title').fill('Full card')
+  await form.getByLabel('Description').fill('All at once')
+  await form.getByLabel('Assignee').selectOption({ label: 'Full Owner' })
+  await form.getByRole('button', { name: 'Create card' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Full card' })
+  await expect(dialog.getByRole('region', { name: 'Attachments' })).toBeVisible()
+  await expect(dialog.getByRole('region', { name: 'Comments' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  await region.getByRole('button', { name: 'Full card' }).click()
+  await expect(dialog.getByLabel('Description')).toHaveValue('All at once')
+  await expect(dialog.getByLabel('Assignee').locator('option:checked')).toHaveText('Full Owner')
+})
+
+test('the column menu Add card opens the same form', async ({ page }) => {
+  await signUp(page, 'Menu Add Owner')
+  await createTeamAndBoard(page)
+  const region = page.getByRole('region', { name: 'Done' })
+  const trigger = region.getByRole('button', { name: 'Column menu' })
+  await trigger.click()
+  await region.getByRole('menuitem', { name: 'Add card' }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
+  await expect(form.getByRole('heading', { name: 'New card in Done' })).toBeVisible()
+  await form.getByRole('button', { name: 'Close' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+
+  await trigger.click()
+  await region.getByRole('menuitem', { name: 'Add card' }).click()
+  await expect(form.getByLabel('Column').locator('option:checked')).toHaveText('Done')
+  await form.getByLabel('Column').selectOption({ label: 'In progress' })
+  await expect(form.getByRole('heading', { name: 'New card in In progress' })).toBeVisible()
+  await form.getByLabel('Title').fill('Menu card')
+  await form.getByRole('button', { name: 'Create card' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Menu card' })
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('region', { name: 'In progress' }).getByRole('button', { name: 'Menu card' })).toBeVisible()
+})
 
 test('edit title and description', async ({ page }) => {
   await setup(page, 'Edit Owner')

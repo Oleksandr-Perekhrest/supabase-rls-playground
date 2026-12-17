@@ -1,8 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
 import { cardsInColumn } from '../boards/moves'
-import { useBoardMutations, useCards, useColumns, type Board, type Card } from '../boards/api'
+import { createCard, useBoardMutations, useCards, useColumns, type Board, type Card } from '../boards/api'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useCardExpanded, useShowAction } from '../demo/prefs'
 import { useLiveAction } from '../live/useLiveAction'
@@ -18,23 +18,61 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Modal } from '../ui/Modal'
 import { buttonClass, fieldClass as baseFieldClass, labelClass } from '../ui/styles'
 
-type Props = { board: Board; cardId: string; onClose: () => void }
+// Exactly one of cardId (edit mode) and createIn (create mode, the preselected column) is set.
+type Props = {
+  board: Board
+  cardId?: string
+  createIn?: string
+  onClose: () => void
+  onCreated?: (id: string) => void
+}
 
-export function CardDialog({ board, cardId, onClose }: Props) {
+export function CardDialog({ board, cardId, createIn, onClose, onCreated }: Props) {
   const cards = useCards(board.id)
+  const columns = useColumns(board.id)
+  if (createIn !== undefined) {
+    if (!columns.data) return null
+    if (!columns.data.some((c) => c.id === createIn)) {
+      return <NotFound onClose={onClose} message="This column does not exist, or you do not have access." />
+    }
+    return <CreateForm board={board} columnId={createIn} onClose={onClose} onCreated={onCreated ?? (() => {})} />
+  }
   const card = cards.data?.find((c) => c.id === cardId)
   if (!cards.data) return null
-  if (!card) {
-    return (
-      <Shell
-        label="Card not found"
-        title="Card not found"
-        onClose={onClose}
-        details={<p className="font-body text-sm">This card does not exist, or you do not have access.</p>}
-      />
-    )
-  }
+  if (!card) return <NotFound onClose={onClose} message="This card does not exist, or you do not have access." />
   return <CardForm board={board} card={card} onClose={onClose} />
+}
+
+function NotFound({ message, onClose }: { message: string; onClose: () => void }) {
+  return (
+    <Shell
+      label="Card not found"
+      title="Card not found"
+      onClose={onClose}
+      details={<p className="font-body text-sm">{message}</p>}
+    />
+  )
+}
+
+/** Close asks first while the form is dirty. `leave` ends the live signal and closes. */
+function useDiscardGuard(dirty: boolean, leave: () => void) {
+  const [discarding, setDiscarding] = useState(false)
+  return {
+    close: () => (dirty ? setDiscarding(true) : leave()),
+    confirm: discarding && (
+      <ConfirmDialog
+        label="Discard changes?"
+        message="You have unsaved changes on this card."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        onConfirm={() => {
+          setDiscarding(false)
+          leave()
+        }}
+        onCancel={() => setDiscarding(false)}
+      />
+    ),
+  }
 }
 
 function Shell({
@@ -89,7 +127,6 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const [description, setDescription] = useState(card.description)
   const [assigneeId, setAssigneeId] = useState(card.assignee_id ?? '')
   const [confirming, setConfirming] = useState(false)
-  const [discarding, setDiscarding] = useState(false)
   const [commentsDirty, setCommentsDirty] = useState(false)
   // Snapshot at mount: the live card changes under Realtime, which must not make an untouched form dirty.
   const [saved] = useState<CardDraft>(() => ({
@@ -124,20 +161,10 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     onError: () => setConfirming(false),
   })
 
-  function close() {
-    if (commentsDirty || isCardDirty(saved, { title, description, assigneeId })) {
-      setDiscarding(true)
-      return
-    }
+  const guard = useDiscardGuard(commentsDirty || isCardDirty(saved, { title, description, assigneeId }), () => {
     liveEdit.end()
     onClose()
-  }
-
-  function discard() {
-    setDiscarding(false)
-    liveEdit.end()
-    onClose()
-  }
+  })
 
   function onSave(e: FormEvent) {
     e.preventDefault()
@@ -159,7 +186,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     <Shell
       label={card.title}
       title={card.title}
-      onClose={close}
+      onClose={guard.close}
       details={
         <>
           <form onSubmit={onSave} className="space-y-4">
@@ -238,16 +265,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
               onCancel={() => setConfirming(false)}
             />
           )}
-          {discarding && (
-            <ConfirmDialog
-              label="Discard changes?"
-              message="You have unsaved changes on this card."
-              confirmLabel="Discard"
-              cancelLabel="Keep editing"
-              onConfirm={discard}
-              onCancel={() => setDiscarding(false)}
-            />
-          )}
+          {guard.confirm}
         </>
       }
       comments={
@@ -259,6 +277,105 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
           role={role}
           onDirtyChange={setCommentsDirty}
         />
+      }
+    />
+  )
+}
+
+function CreateForm({
+  board,
+  columnId: initialColumnId,
+  onClose,
+  onCreated,
+}: {
+  board: Board
+  columnId: string
+  onClose: () => void
+  onCreated: (id: string) => void
+}) {
+  const qc = useQueryClient()
+  const members = useMembers(board.team_id)
+  const columns = useColumns(board.id)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [assigneeId, setAssigneeId] = useState('')
+  const [columnId, setColumnId] = useState(initialColumnId)
+  const liveAdd = useLiveAction('card.add')
+  // Others see a skeleton in the chosen column for as long as this form is open.
+  useEffect(() => {
+    liveAdd.start({ columnId })
+  }, [columnId, liveAdd])
+
+  const create = useMutation({
+    mutationFn: () =>
+      createCard(board.id, columnId, { title: title.trim(), description, assigneeId: assigneeId || null }),
+    meta: { action: 'card.create', boardId: board.id },
+    onSuccess: async (rows) => {
+      const id = rows[0]!.id // expectRows throws on an empty result
+      markOwn(board.id, id)
+      // Refetch first, so the edit dialog does not mount "Card not found" for a frame.
+      await qc.invalidateQueries({ queryKey: ['cards', board.id] })
+      liveAdd.end()
+      onCreated(id)
+    },
+  })
+  const guard = useDiscardGuard(isCardDirty(null, { title, description, assigneeId }), () => {
+    liveAdd.end()
+    onClose()
+  })
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    create.mutate()
+  }
+
+  const fieldClass = `${baseFieldClass} mt-1`
+  const columnName = columns.data?.find((c) => c.id === columnId)?.name ?? ''
+
+  return (
+    <Shell
+      label="New card"
+      title={`New card in ${columnName}`}
+      onClose={guard.close}
+      details={
+        <>
+          <form onSubmit={onSubmit} className="space-y-4">
+            <label className={labelClass}>
+              Title
+              <input required data-autofocus value={title} onChange={(e) => setTitle(e.target.value)} className={fieldClass} />
+            </label>
+            <label className={labelClass}>
+              Description
+              <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} className={fieldClass} />
+            </label>
+            <label className={labelClass}>
+              Assignee
+              <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={fieldClass}>
+                <option value="">Unassigned</option>
+                {members.data?.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.profile?.display_name ?? 'Unknown'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={labelClass}>
+              Column
+              <select value={columnId} onChange={(e) => setColumnId(e.target.value)} className={fieldClass}>
+                {columns.data?.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ErrorBanner error={create.error} />
+            <button type="submit" disabled={create.isPending} className={buttonClass('primary')}>
+              Create card
+            </button>
+          </form>
+          {guard.confirm}
+        </>
       }
     />
   )

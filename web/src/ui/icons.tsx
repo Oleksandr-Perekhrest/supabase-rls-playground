@@ -89,6 +89,14 @@ export function CrossIcon(p: P) {
   )
 }
 
+export function PlusIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  )
+}
+
 export function GripIcon(p: P) {
   return (
     <Icon {...p}>

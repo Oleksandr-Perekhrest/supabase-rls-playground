@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { addCard } from './cards'
 import { demoLogin } from './demo'
 import { inviteAndJoin, signUp } from './helpers'
 
@@ -13,14 +14,6 @@ async function center(target: Locator) {
   await target.scrollIntoViewIfNeeded()
   const b = (await target.boundingBox())!
   return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y, bottom: b.y + b.height }
-}
-
-async function addCard(page: Page, column: string, title: string) {
-  const col = page.getByRole('region', { name: column })
-  await col.getByRole('button', { name: 'Add card' }).click()
-  await col.getByLabel('Card title').fill(title)
-  await col.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(col.getByTestId('card').filter({ hasText: title })).toBeVisible()
 }
 
 test('a viewer edit is filtered by RLS, never shown as saved, and logged', async ({ page, browser }) => {
@@ -103,13 +96,21 @@ test('a viewer insert is rejected by RLS', async ({ browser }) => {
 
   const col = viewer.getByRole('region', { name: 'To do' })
   await col.getByRole('button', { name: 'Add card' }).click()
-  await col.getByLabel('Card title').fill('Nope')
-  await col.getByRole('button', { name: 'Add', exact: true }).click()
+  const form = viewer.getByRole('dialog', { name: 'New card' })
+  await form.getByLabel('Title').fill('Nope')
+  await form.getByRole('button', { name: 'Create card' }).click()
   const panel = viewer.getByRole('status', { name: 'Last attempt' })
   await expect(panel).toContainText('REJECTED · 42501')
   await expect(panel).toContainText('Rejected by RLS (error 42501)')
   await expect(panel).toContainText('cards_insert')
+  // The rejected insert keeps the dialog open with the draft and the error.
+  await expect(form.getByRole('alert')).toBeVisible()
+  await expect(form.getByLabel('Title')).toHaveValue('Nope')
   await expect(col.getByText('Nope', { exact: true })).toHaveCount(0)
+  // The page behind the modal is inert: discard the draft before using the Account menu.
+  await form.getByRole('button', { name: 'Close' }).click()
+  await viewer.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).click()
+  await expect(form).toHaveCount(0)
   // Hiding the panel also switches the mode off: the viewer is back to the real capabilities.
   await viewer.getByRole('button', { name: 'Account' }).click()
   await viewer.getByRole('menuitem', { name: 'Hide RLS panel' }).click()

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { addCard } from './cards'
 import { inviteAndJoin, signUp } from './helpers'
 
 async function createTeamAndBoard(page: Page, boardName = 'Sprint'): Promise<string> {
@@ -14,14 +15,6 @@ async function createTeamAndBoard(page: Page, boardName = 'Sprint'): Promise<str
   await page.getByRole('link', { name: boardName }).click()
   await expect(page.getByRole('heading', { name: boardName })).toBeVisible()
   return teamId
-}
-
-async function addCard(page: Page, column: string, title: string): Promise<void> {
-  const region = page.getByRole('region', { name: column })
-  await region.getByRole('button', { name: 'Add card' }).click()
-  await region.getByLabel('Card title').fill(title)
-  await region.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(region.getByRole('button', { name: title })).toBeVisible()
 }
 
 async function cardTitles(page: Page, column: string): Promise<string[]> {
@@ -284,17 +277,12 @@ test('column menu offers Add card', async ({ page }) => {
   const region = page.getByRole('region').first()
   await region.getByRole('button', { name: 'Column menu' }).click()
   await region.getByRole('menuitem', { name: 'Add card' }).click()
-  const input = region.getByRole('textbox', { name: 'Card title' })
+  const dialog = page.getByRole('dialog', { name: 'New card' })
+  const input = dialog.getByLabel('Title')
   await expect(input).toBeFocused()
-  await expect(input).toBeInViewport()
-  // Choosing it again while the form is open keeps focus on the input.
-  await input.blur()
-  await region.getByRole('button', { name: 'Column menu' }).click()
-  await region.getByRole('menuitem', { name: 'Add card' }).click()
-  await expect(input).toBeFocused()
-  await expect(input).toBeInViewport()
   await input.fill('From menu')
   await input.press('Enter')
+  await page.getByRole('dialog', { name: 'From menu' }).getByRole('button', { name: 'Close' }).click()
   await expect(region.getByTestId('card').filter({ hasText: 'From menu' })).toBeVisible()
 })
 

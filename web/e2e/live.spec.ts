@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { adminClient, loadEnv } from './admin'
 import { demoLogin } from './demo'
+import { addCard as addCardTo } from './cards'
 import { inviteAndJoin, signUp } from './helpers'
 
 // Owner (a) and member (b) on one board, each in their own browser context.
+const addCard = (page: Page, title: string) => addCardTo(page, 'To do', title)
+
 async function twoWindows(page: Page, browser: import('@playwright/test').Browser) {
   await signUp(page, 'Live Owner')
   await page.getByRole('button', { name: 'Create team' }).click()
@@ -29,22 +32,20 @@ async function twoWindows(page: Page, browser: import('@playwright/test').Browse
   return { member, context }
 }
 
-async function addCard(page: Page, title: string) {
-  const todo = page.getByRole('region', { name: 'To do' })
-  await todo.getByRole('button', { name: 'Add card' }).click()
-  await todo.getByLabel('Card title').fill(title)
-  await todo.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(todo.getByRole('button', { name: title, exact: true })).toBeVisible()
-}
-
-test('opening Add card in one window shows a skeleton in the other, replaced by the card', async ({ page, browser }) => {
+test('the open create dialog shows a skeleton in the other window until it creates or closes', async ({ page, browser }) => {
   const { member, context } = await twoWindows(page, browser)
   const todo = page.getByRole('region', { name: 'To do' })
-  await todo.getByRole('button', { name: 'Add card' }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
   const skeleton = member.getByRole('region', { name: 'To do' }).getByTestId('live-skeleton')
+  await todo.getByRole('button', { name: 'Add card' }).click()
   await expect(skeleton).toHaveText('Live Owner is adding a card')
-  await todo.getByLabel('Card title').fill('Skeleton card')
-  await todo.getByRole('button', { name: 'Add', exact: true }).click()
+  await form.getByRole('button', { name: 'Close' }).click()
+  await expect(skeleton).toHaveCount(0)
+
+  await todo.getByRole('button', { name: 'Add card' }).click()
+  await expect(skeleton).toHaveText('Live Owner is adding a card')
+  await form.getByLabel('Title').fill('Skeleton card')
+  await form.getByRole('button', { name: 'Create card' }).click()
   await expect(skeleton).toHaveCount(0)
   await expect(member.getByRole('button', { name: 'Skeleton card', exact: true })).toBeVisible()
   await context.close()
@@ -145,6 +146,8 @@ test('revisiting a board does not animate it as new', async ({ page }) => {
     await expect(page.getByRole('region', { name: 'Done' })).toBeVisible()
     await addCard(page, `${name} card`)
     urls[name] = page.url()
+    // Opening the create dialog pushed ?new= onto the history: step back past it to the team page.
+    await page.goBack()
     await page.goBack()
   }
   // Both boards are cached now. The route has no board-to-board link, so move between them

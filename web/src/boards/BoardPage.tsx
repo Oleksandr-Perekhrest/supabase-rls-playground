@@ -171,6 +171,8 @@ function BoardView({ board }: { board: Board }) {
   const members = useMembers(board.team_id)
   const memberNames = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
   const openCardId = searchParams.get('card')
+  // Create mode only for a role that may create, unless forbidden mode wants the real insert rejected.
+  const createIn = openCardId || !showAction(role, 'card.create') ? null : searchParams.get('new')
   const columns = useColumns(board.id)
   const cards = useCards(board.id)
   const { move, moveColumn } = useBoardMutations(board.id)
@@ -565,6 +567,7 @@ function BoardView({ board }: { board: Board }) {
                 role={role}
                 memberNames={memberNames}
                 onOpenCard={(cardId) => setSearchParams({ card: cardId })}
+                onAddCard={(columnId) => setSearchParams({ new: columnId })}
               />
               ),
             )}
@@ -623,6 +626,15 @@ function BoardView({ board }: { board: Board }) {
           board={board}
           cardId={openCardId}
           onClose={() => setSearchParams({}, { replace: true })}
+        />
+      )}
+      {createIn && (
+        <CardDialog
+          key={`new-${createIn}`}
+          board={board}
+          createIn={createIn}
+          onClose={() => setSearchParams({}, { replace: true })}
+          onCreated={(id) => setSearchParams({ card: id }, { replace: true })}
         />
       )}
     </>

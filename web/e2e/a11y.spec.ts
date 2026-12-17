@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { demoLogin } from './demo'
-import { signUp } from './helpers'
+import { addCard } from './cards'
+import { inviteAndJoin, signUp } from './helpers'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -38,24 +39,19 @@ async function audit(page: Page) {
   }))
 }
 
-async function createTeamAndBoard(page: Page, boardName: string): Promise<void> {
+async function createTeamAndBoard(page: Page, boardName: string): Promise<string> {
   await page.getByRole('button', { name: 'Create team' }).click()
   await page.getByLabel('Team name').fill('A11y Team')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByRole('link', { name: 'A11y Team' }).click()
+  await expect(page).toHaveURL(/\/teams\/[0-9a-f-]{36}$/)
+  const teamId = page.url().split('/').pop()!
   await page.getByRole('button', { name: 'New board' }).click()
   await page.getByLabel('Board name').fill(boardName)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByRole('link', { name: boardName }).click()
   await expect(page.getByRole('heading', { name: boardName })).toBeVisible()
-}
-
-async function addCard(page: Page, column: string, title: string): Promise<void> {
-  const region = page.getByRole('region', { name: column })
-  await region.getByRole('button', { name: 'Add card' }).click()
-  await region.getByLabel('Card title').fill(title)
-  await region.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(region.getByRole('button', { name: title })).toBeVisible()
+  return teamId
 }
 
 async function tabUntil(page: Page, matches: () => Promise<boolean>, max = 80): Promise<void> {
@@ -104,6 +100,30 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
       await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toBeVisible()
       expect(await audit(page)).toEqual([])
+    })
+
+    test('axe: new card dialog, and its skeleton in another window', async ({ page, browser }) => {
+      await signUp(page, 'Skeleton Owner')
+      const teamId = await createTeamAndBoard(page, 'Skeleton board')
+      const boardUrl = page.url()
+      const context = await browser.newContext()
+      await context.addInitScript((t) => localStorage.setItem('theme', t), theme)
+      const member = await context.newPage()
+      // The skeleton pulses its opacity, which axe samples at an arbitrary point: audit it at rest.
+      await member.emulateMedia({ reducedMotion: 'reduce' })
+      await signUp(member, 'Skeleton Member')
+      await inviteAndJoin(page, teamId, 'member', member)
+      await member.goto(boardUrl)
+      await page.goto(boardUrl)
+      await expect(member.getByRole('region', { name: 'To do' })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
+
+      await page.getByRole('region', { name: 'To do' }).getByRole('button', { name: 'Add card' }).click()
+      await expect(page.getByRole('dialog', { name: 'New card' })).toBeVisible()
+      expect(await audit(page)).toEqual([])
+      await expect(member.getByRole('region', { name: 'To do' }).getByTestId('live-skeleton')).toBeVisible()
+      expect(await audit(member)).toEqual([])
+      await context.close()
     })
 
     test('axe: board menu open (owner)', async ({ page }) => {

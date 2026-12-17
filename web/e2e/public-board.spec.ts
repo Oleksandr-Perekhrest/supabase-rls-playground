@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { adminClient } from './admin'
+import { addCard } from './cards'
 import { demoLogin } from './demo'
 import { signUp } from './helpers'
 
@@ -20,10 +21,7 @@ test('publish, view anonymously, unpublish', async ({ page, browser }) => {
   await page.getByRole('link', { name: `Pub ${s}` }).click()
   await expect(page.getByRole('heading', { name: `Pub ${s}` })).toBeVisible()
 
-  const todo = page.getByRole('region', { name: 'To do' })
-  await todo.getByRole('button', { name: 'Add card' }).click()
-  await todo.getByLabel('Card title').fill(`Visible ${s}`)
-  await todo.getByRole('button', { name: 'Add', exact: true }).click()
+  await addCard(page, 'To do', `Visible ${s}`)
   await page.getByRole('button', { name: `Visible ${s}` }).click()
   const dialog = page.getByRole('dialog', { name: `Visible ${s}` })
   await dialog.getByLabel('Assignee').selectOption({ label: owner })
@@ -33,6 +31,8 @@ test('publish, view anonymously, unpublish', async ({ page, browser }) => {
   await page.getByRole('dialog', { name: `Visible ${s}` }).getByLabel('Add a comment').fill(`hello ${s}`)
   await page.getByRole('dialog', { name: `Visible ${s}` }).getByRole('button', { name: 'Comment' }).click()
   await expect(page.getByRole('dialog', { name: `Visible ${s}` })).toContainText(`hello ${s}`)
+  // The draft clears only after the refetch; closing before that would rightly ask to discard it.
+  await expect(page.getByRole('dialog', { name: `Visible ${s}` }).getByLabel('Add a comment')).toHaveValue('')
   await page.getByRole('dialog', { name: `Visible ${s}` }).getByRole('button', { name: 'Close' }).click()
 
   await page.getByRole('button', { name: 'Board menu' }).click()
@@ -176,8 +176,9 @@ test('a signed-out visitor sees a member start adding a card, then the card', as
   await todo.getByRole('button', { name: 'Add card' }).click()
   const skeleton = anon.getByRole('region', { name: 'To do' }).getByTestId('live-skeleton')
   await expect(skeleton).toHaveText('Live Owner is adding a card')
-  await todo.getByLabel('Card title').fill(`Seen ${s}`)
-  await todo.getByRole('button', { name: 'Add', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'New card' })
+  await form.getByLabel('Title').fill(`Seen ${s}`)
+  await form.getByRole('button', { name: 'Create card' }).click()
   await expect(skeleton).toHaveCount(0)
   await expect(anon.getByRole('button', { name: `Seen ${s}`, exact: true })).toBeVisible()
   await ctx.close()

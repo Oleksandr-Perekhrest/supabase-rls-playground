@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useShowAction } from '../demo/prefs'
 import type { Role } from '../lib/types'
-import { createCard, deleteColumn, renameColumn, type Card, type Column } from './api'
+import { deleteColumn, renameColumn, type Card, type Column } from './api'
 import { CardFace } from './CardFace'
 import { CardTile } from './CardTile'
 import { useLiveAction } from '../live/useLiveAction'
@@ -16,7 +16,7 @@ import { LiveTag } from '../live/LiveTag'
 import { addingCards, columnTag } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
-import { GripIcon } from '../ui/icons'
+import { GripIcon, PlusIcon } from '../ui/icons'
 import { Menu, MenuItem } from '../ui/Menu'
 import { buttonClass, fieldClass } from '../ui/styles'
 
@@ -31,9 +31,10 @@ type Props = {
   role: Role | null
   memberNames: Map<string, string>
   onOpenCard: (cardId: string) => void
+  onAddCard: (columnId: string) => void
 }
 
-export function ColumnView({ boardId, column, cards, cardMotion, motion, role, memberNames, onOpenCard }: Props) {
+export function ColumnView({ boardId, column, cards, cardMotion, motion, role, memberNames, onOpenCard, onAddCard }: Props) {
   const qc = useQueryClient()
   const showAction = useShowAction()
   const canEditColumn = showAction(role, 'column.edit')
@@ -46,23 +47,15 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
   // The slide runs on the inner wrapper: the section carries dnd-kit's own transform.
   useFlip(innerRef, column.id, motion === 'moved')
   const skipRestore = useRef(false)
-  const titleRef = useRef<HTMLInputElement>(null)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.name)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [adding, setAdding] = useState(false)
-  const [title, setTitle] = useState('')
   const signals = useLiveSignals(boardId)
   const me = useLiveMe()
   const tag = columnTag(signals, column.id, me)
   const skeletons = addingCards(signals, column.id, me)
-  const addLive = useLiveAction('card.add')
   const renameLive = useLiveAction('column.rename')
-  // The signal runs for as long as the composer or the rename form is open.
-  useEffect(() => {
-    if (adding) addLive.start({ columnId: column.id })
-    else addLive.end()
-  }, [adding, column.id, addLive])
+  // The signal runs for as long as the rename form is open.
   useEffect(() => {
     if (renaming) renameLive.start({ columnId: column.id, title: column.name })
     else renameLive.end()
@@ -91,16 +84,6 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
       return refresh()
     },
   })
-  const add = useMutation({
-    mutationFn: (t: string) => createCard(boardId, column.id, t),
-    meta: { action: 'card.create', boardId },
-    onSuccess: async (rows) => {
-      for (const r of rows) markOwn(boardId, r.id)
-      await refresh()
-      setTitle('')
-      setAdding(false)
-    },
-  })
 
   const canEdit = showAction(role, 'card.move')
   const canDeleteColumn = showAction(role, 'column.delete')
@@ -109,10 +92,6 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
   function onRename(e: FormEvent) {
     e.preventDefault()
     rename.mutate(name.trim())
-  }
-  function onAdd(e: FormEvent) {
-    e.preventDefault()
-    add.mutate(title.trim())
   }
 
   // Includes cards someone else just deleted while they fade out, so the empty note waits for them.
@@ -177,22 +156,7 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
             }}
           >
             {canAddCard && (
-              <MenuItem
-                onSelect={() => {
-                  skipRestore.current = true // the inline form autofocuses its input
-                  add.reset()
-                  // An already open form keeps its input mounted, so autoFocus will not run again.
-                  if (adding) {
-                    requestAnimationFrame(() => {
-                      titleRef.current?.focus()
-                      titleRef.current?.scrollIntoView({ block: 'nearest' })
-                    })
-                  }
-                  setAdding(true)
-                }}
-              >
-                Add card
-              </MenuItem>
+              <MenuItem onSelect={() => onAddCard(column.id)}>Add card</MenuItem>
             )}
             {canEditColumn && (
               <MenuItem
@@ -233,7 +197,7 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
         />
       )}
       {tag && <LiveTag tag={tag} />}
-      <ErrorBanner error={rename.error ?? add.error} />
+      <ErrorBanner error={rename.error} />
       <div data-testid="column-scroll" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">
@@ -254,44 +218,23 @@ export function ColumnView({ boardId, column, cards, cardMotion, motion, role, m
               onOpen={() => onOpenCard(card.id)} />
             ),
           )}
+          {skeletons.map((label, i) => (
+            <LiveSkeleton key={`${label}-${i}`} label={label} verb="adding a card" item />
+          ))}
+          {canAddCard && (
+            <li>
+              <button
+                type="button"
+                onClick={() => onAddCard(column.id)}
+                className="flex w-full items-center gap-2 rounded-none border border-dashed border-line px-3 py-2 text-left font-body text-sm text-muted hover:border-control hover:text-ink focus-visible:border-control"
+              >
+                <PlusIcon size={16} />
+                Add card
+              </button>
+            </li>
+          )}
         </ul>
       </SortableContext>
-      {skeletons.map((label, i) => (
-        <LiveSkeleton key={`${label}-${i}`} label={label} verb="adding a card" />
-      ))}
-      {canAddCard &&
-        (adding ? (
-          <form onSubmit={onAdd} className="space-y-2">
-            <input
-              ref={titleRef}
-              aria-label="Card title"
-              required
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className={`${fieldClass} !py-1 !text-sm`}
-            />
-            <div className="flex gap-2">
-              <button type="submit" disabled={add.isPending} className={buttonClass('primary', 'sm')}>
-                Add
-              </button>
-              <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setAdding(false)}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button
-            type="button"
-            className={`${buttonClass('ghost', 'sm')} !justify-start text-muted`}
-            onClick={() => {
-              add.reset()
-              setAdding(true)
-            }}
-          >
-            Add card
-          </button>
-        ))}
       </div>
       </div>
     </section>

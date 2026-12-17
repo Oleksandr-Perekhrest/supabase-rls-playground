@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { addCard } from './cards'
 import { inviteAndJoin, signUp } from './helpers'
 
 const NOTE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'note.txt')
@@ -17,11 +18,7 @@ async function setup(page: Page, owner: string): Promise<string> {
   await page.getByLabel('Board name').fill('Sprint')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByRole('link', { name: 'Sprint' }).click()
-  const region = page.getByRole('region', { name: 'To do' })
-  await region.getByRole('button', { name: 'Add card' }).click()
-  await region.getByLabel('Card title').fill('Task one')
-  await region.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(region.getByRole('button', { name: 'Task one' })).toBeVisible()
+  await addCard(page, 'To do', 'Task one')
   return teamId
 }
 
