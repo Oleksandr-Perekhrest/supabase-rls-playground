@@ -124,6 +124,44 @@ describe('private board live channel', () => {
     }
   })
 
+  it('a signed-in outsider can listen on a public board but cannot send or track', async () => {
+    const published = await alice.client.from('boards').update({ is_public: true }).eq('id', boardId).select('id')
+    expect(published.error).toBeNull()
+    expect(published.data).toHaveLength(1)
+    try {
+      const eveHeard: Heard[] = []
+      const bobHeard: Heard[] = []
+      const e = listen(channel(eve.client, topic, { private: true, presenceKey: 'eve-outsider' }), eveHeard).on(
+        'presence',
+        { event: 'sync' },
+        () => undefined,
+      )
+      const b = listen(channel(bob.client, topic, { private: true, presenceKey: 'bob-member' }), bobHeard).on(
+        'presence',
+        { event: 'sync' },
+        () => undefined,
+      )
+      expect(await join(e)).toBe('SUBSCRIBED')
+      expect(await join(b)).toBe('SUBSCRIBED')
+
+      // Positive control: bob's message reaches eve, so her failed send below is not vacuous.
+      const fromBob = crypto.randomUUID()
+      await b.send({ type: 'broadcast', event: 'live', payload: { sid: fromBob } })
+      await waitFor(() => eveHeard.some((m) => m.payload.sid === fromBob))
+
+      const fromEve = crypto.randomUUID()
+      await e.send({ type: 'broadcast', event: 'live', payload: { sid: fromEve } })
+      await e.track({ userId: eve.id, name: 'Alice', clientId: 'eve-outsider' }).catch(() => undefined)
+      await b.track({ userId: bob.id, name: 'Bob', clientId: 'bob-member' })
+      await waitFor(() => Object.keys(b.presenceState()).includes('bob-member'))
+      await quiet(3000)
+      expect(bobHeard.filter((m) => m.payload.sid === fromEve)).toEqual([])
+      expect(Object.keys(b.presenceState())).not.toContain('eve-outsider')
+    } finally {
+      await alice.client.from('boards').update({ is_public: false }).eq('id', boardId)
+    }
+  })
+
   it('a public channel with the same topic hears nothing', async () => {
     const eveHeard: Heard[] = []
     const bobHeard: Heard[] = []

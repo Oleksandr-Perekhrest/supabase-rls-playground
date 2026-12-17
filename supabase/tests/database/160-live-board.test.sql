@@ -1,5 +1,5 @@
 begin;
-select plan(25);
+select plan(27);
 
 select tests.make_acme();
 select tests.create_user('ghosty', 'ghost');
@@ -76,12 +76,19 @@ select throws_ok(
   '42501', null, 'anon still cannot send on a public board');
 select is((select array_agg(display_name) from public.board_ghosts(current_setting('t.board')::uuid)), array['ghosty'], 'anon sees the ghost roster on a public board');
 
--- a signed-in outsider is a reader of a public board, so may join and send
+-- a signed-in outsider may listen on a public board, but only team members may send or track
 select tests.authenticate_as('eve');
 select cmp_ok((select count(*) from realtime.messages where topic = current_setting('realtime.topic')), '>=', 1::bigint, 'signed-in outsider can receive on a public board');
+select throws_ok(
+  format($$ insert into realtime.messages (topic, extension, payload, event, private) values (%L, 'broadcast', '{}', 'live', true) $$, current_setting('realtime.topic')),
+  '42501', null, 'signed-in outsider cannot send on a public board');
+select throws_ok(
+  format($$ insert into realtime.messages (topic, extension, payload, event, private) values (%L, 'presence', '{}', 'live', true) $$, current_setting('realtime.topic')),
+  '42501', null, 'signed-in outsider cannot track presence on a public board');
+select tests.authenticate_as('victor');
 select lives_ok(
   format($$ insert into realtime.messages (topic, extension, payload, event, private) values (%L, 'broadcast', '{}', 'live', true) $$, current_setting('realtime.topic')),
-  'signed-in outsider can send on a public board');
+  'a viewer of the team can still send on its public board');
 
 -- policies are documented
 select tests.clear_authentication();

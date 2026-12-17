@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   closestCenter,
@@ -143,11 +143,22 @@ export function BoardPage() {
       <ErrorBanner error={board.error} />
       {board.data === null && <p>Board not found, or you do not have access.</p>}
       {board.data && (
-        <BoardLiveProvider boardId={board.data.id}>
+        <MemberLiveProvider board={board.data}>
           <BoardView key={board.data.id} board={board.data} />
-        </BoardLiveProvider>
+        </MemberLiveProvider>
       )}
     </main>
+  )
+}
+
+// Only team members may send or track on a board's live channel (board_live_send); a signed-in
+// outsider on a public board listens like an anonymous visitor.
+function MemberLiveProvider({ board, children }: { board: Board; children: ReactNode }) {
+  const role = useMyRole(board.team_id)
+  return (
+    <BoardLiveProvider boardId={board.id} receiveOnly={role === null}>
+      {children}
+    </BoardLiveProvider>
   )
 }
 

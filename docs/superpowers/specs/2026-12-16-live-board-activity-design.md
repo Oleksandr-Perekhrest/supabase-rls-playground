@@ -177,19 +177,19 @@ does not mean "same person". Identity is therefore per **browser**:
 - RLS policies on `realtime.messages`:
   - **Receive** (select: join, hear broadcasts, see presence): `private.can_read_board(board)`. Anon is
     included, so public boards stay watchable signed out, matching table reads today.
-  - **Send broadcast** (insert, extension `broadcast`): authenticated users with
-    `private.can_read_board(board)`. Viewers may send, because a signal is cosmetic and the real
+  - **Send broadcast** (insert, extension `broadcast`): members of the board's team, any role
+    (changed 2026-12-17 after the PR #12 review: with `can_read_board`, any signed-in outsider on a
+    public board could post a fake "Alice: DENIED" to every viewer). Viewers may send, because a signal is cosmetic and the real
     barrier is the write itself. This is how Olena's announcement reaches others before RLS rejects
     her write. Anon may not send.
-  - **Track presence** (insert, extension `presence`): authenticated users with
-    `private.can_read_board(board)`. Anonymous visitors only receive presence, so the "+N watching"
+  - **Track presence** (insert, extension `presence`): members of the board's team, any role. Anonymous visitors only receive presence, so the "+N watching"
     count comes from a counter-only mechanism of the builder's choice, or is dropped if it cannot be
     done without letting anon write. Dropping it is acceptable.
 - Signal payloads carry ids, an action kind, a display name and the target's title. They are no more
   than the receiver could already read from the board.
 - The payload's actor is self-declared by the sender. Spoofing another name in a cosmetic signal is
   accepted. It cannot change data. Document this honestly in the README.
-- On a public board, signed-in readers' display names (and their presence) reach everyone who can read
+- On a public board, team members' display names (and their presence) reach everyone who can read
   the board, signed-out visitors included. Names are user-chosen and cosmetic, but they are visible;
   the README says so.
 - pgTAP covers each policy branch: member, viewer, outsider, anon on a public board, and anon on a

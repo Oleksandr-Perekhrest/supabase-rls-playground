@@ -136,17 +136,19 @@ join and send against RLS policies on `realtime.messages`
 - `board_live_receive` (select, anon and signed in): anyone who can read the board can join and
   hear its Postgres Changes, live signals and presence. Outsiders, and anon on a private board, get
   `CHANNEL_ERROR`. A public (non-private) channel with the same topic hears nothing.
-- `board_live_send` (insert, signed in only): anyone who can read the board can send broadcast and
-  presence on it. Anon on a public board can listen but not send.
+- `board_live_send` (insert, signed in only): only members of the board's team (owner, member or
+  viewer) can send broadcast and presence on it. Signed-in outsiders and anon on a public board can
+  listen but not send, so they cannot post signals under someone else's name to the team's viewers.
 
 Live signals ("Bob is editing") are cosmetic. The sender declares its own name in the payload,
-nothing checks it, and on a public board any signed-in reader may send them. They never authorize
+nothing checks it beyond team membership, so a member could pick another member's name. They never authorize
 anything: every real change still goes through the table policies above. The ghost avatars in the
 board header come from the `board_ghosts` RPC (the board's ghost members), not from real presence.
 
-On a public board, signed-in readers' display names appear in live signals and in the presence row for
+On a public board, the team members' display names appear in live signals and in the presence row for
 everyone who can read the board, signed-out visitors included. Names are chosen by the user and are
-cosmetic, but they are visible.
+cosmetic, but they are visible (assignee names on public boards already are).
+
 Tests: [`web/tests/integration/live-channel.test.ts`](web/tests/integration/live-channel.test.ts).
 
 ## Rules that are not RLS
