@@ -187,14 +187,19 @@ Found in the review of the Plan 9 build (PR #13), left open on purpose:
 - **Comment times go stale.** A comment's time is worked out only on render, so a fresh comment
   reads "NOW" for as long as the dialog stays open untouched. Re-render on a timer (about 30s, like
   the activity feed) or show an absolute time.
+  **Fixed in Plan 10** (`useNow` re-renders comment times while the dialog is open). See [Plan 10](../plans/2026-12-21-plan-10-ui-polish-batch.md).
 - **The side-panel tab covers the board's right edge.** The fixed 28px tab (mid-height, `z-30`) can
   cover the right edge of a column when the board is scrolled under it: part of a card or the Add
   card tile, or a column's scrollbar. The tests only cover the last column's menu and the board's
   bottom scrollbar. Reserve right padding on the board scroller while the tab is shown.
+  **Fixed in Plan 10** (the board scroller reserves right padding, `pr-7`, while the tab is shown).
+  See [Plan 10](../plans/2026-12-21-plan-10-ui-polish-batch.md).
 - **Back closes a dirty edit dialog without asking.** Opening a card pushes `?card=` onto the
   history, so Back (or Android's back gesture) unmounts the edit dialog with no "Discard changes?".
   This predates part 2b. The New card dialog avoids it by replacing the history entry. Options:
   block the navigation while dirty (react-router `useBlocker`, which needs a data router), or open
   cards with `replace` too. Either changes how links to cards behave, so it needs the owner's call.
+  **Fixed in Plan 10** ("Back on a dirty card dialog asks before discarding"): the router is a data
+  router and `useBlocker` asks before Back discards a dirty edit or New card dialog. See [Plan 10](../plans/2026-12-21-plan-10-ui-polish-batch.md).
 - **Escape in real Chrome.** The fix (dialogs own Escape) could not be reproduced under Playwright,
   whose input never triggers Chrome's repeated-close behaviour. The owner checks it by hand.

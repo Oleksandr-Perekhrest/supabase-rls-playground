@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useBlocker } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { cardsInColumn } from '../boards/moves'
 import { createCard, useBoardMutations, useCards, useColumns, type Board, type Card } from '../boards/api'
@@ -24,10 +25,9 @@ type Props = {
   cardId?: string
   createIn?: string
   onClose: () => void
-  onCreated?: (id: string) => void
 }
 
-export function CardDialog({ board, cardId, createIn, onClose, onCreated }: Props) {
+export function CardDialog({ board, cardId, createIn, onClose }: Props) {
   const cards = useCards(board.id)
   const columns = useColumns(board.id)
   // The link's column is checked once, when the form opens. Later the form owns its column: another person
@@ -43,7 +43,7 @@ export function CardDialog({ board, cardId, createIn, onClose, onCreated }: Prop
         <NotFound title="Column not found" onClose={onClose} message="This column does not exist, or you do not have access." />
       )
     }
-    return <CreateForm board={board} columnId={createIn} onClose={onClose} onCreated={onCreated ?? (() => {})} />
+    return <CreateForm board={board} columnId={createIn} onClose={onClose} />
   }
   const card = cards.data?.find((c) => c.id === cardId)
   if (!cards.data) return null
@@ -65,33 +65,44 @@ function NotFound({ title, message, onClose }: { title: string; message: string;
 }
 
 /**
- * Close asks first while the form is dirty. `leave` ends the live signal and closes.
+ * Close, and any navigation away (Back included), asks first while the form is dirty. `end` ends the live
+ * signal, `close` navigates the dialog shut; `exit` does both. Every close the dialog makes itself (save,
+ * delete, create, Discard, a clean Close) goes through `exit`, so the blocker lets that navigation through.
  * A mutation can finish after the dialog closed (TanStack runs its onSuccess after unmount): `isClosed`
- * tells it not to act on a dialog that is gone, and `isAsking` that the user already asked to close.
+ * tells it not to act on a dialog that is gone.
  */
-function useDiscardGuard(dirty: boolean, leave: () => void) {
+function useDiscardGuard(dirty: boolean, { end, close }: { end: () => void; close: () => void }) {
   const [discarding, setDiscarding] = useState(false)
   const closedRef = useRef(false)
-  const askingRef = useRef(false)
-  useEffect(() => {
-    askingRef.current = discarding
-  })
   useEffect(() => {
     closedRef.current = false
     return () => {
       closedRef.current = true
     }
   }, [])
+  // A reload, a closed tab or a Back off the site skips the router: let the browser ask instead.
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !closedRef.current &&
+      (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
+  )
   const exit = () => {
     closedRef.current = true
-    leave()
+    end()
+    close()
   }
   return {
     close: () => (dirty ? setDiscarding(true) : exit()),
     exit,
     isClosed: () => closedRef.current,
-    isAsking: () => askingRef.current,
-    confirm: discarding && (
+    confirm: (discarding || blocker.state === 'blocked') && (
       <ConfirmDialog
         label="Discard changes?"
         message="You have unsaved changes on this card."
@@ -99,9 +110,19 @@ function useDiscardGuard(dirty: boolean, leave: () => void) {
         cancelLabel="Keep editing"
         onConfirm={() => {
           setDiscarding(false)
-          exit()
+          if (blocker.state === 'blocked') {
+            // The navigation is already under way: let it through instead of closing on top of it.
+            closedRef.current = true
+            end()
+            blocker.proceed()
+          } else {
+            exit()
+          }
         }}
-        onCancel={() => setDiscarding(false)}
+        onCancel={() => {
+          setDiscarding(false)
+          if (blocker.state === 'blocked') blocker.reset()
+        }}
       />
     ),
   }
@@ -176,10 +197,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
   const canDelete = showAction(role, 'card.delete', { isCreator: card.created_by === user?.id })
 
   const formDirty = isCardDirty(saved, { title, description, assigneeId })
-  const guard = useDiscardGuard(commentsDirty || formDirty, () => {
-    liveEdit.end()
-    onClose()
-  })
+  const guard = useDiscardGuard(commentsDirty || formDirty, { end: liveEdit.end, close: onClose })
 
   const save = useMutation({
     mutationFn: (draft: CardDraft) =>
@@ -192,7 +210,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
       if (guard.isClosed()) return
       // An unsent comment would be lost silently: stay open, with the card saved.
       if (commentsDirtyRef.current) setSaved(draft)
-      else onClose()
+      else guard.exit()
     },
     onSettled: () => liveEdit.end(),
   })
@@ -202,7 +220,7 @@ function CardForm({ board, card, onClose }: { board: Board; card: Card; onClose:
     onSuccess: async () => {
       markOwn(board.id, card.id)
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
-      if (!guard.isClosed()) onClose()
+      if (!guard.isClosed()) guard.exit()
     },
     onError: () => setConfirming(false),
   })
@@ -330,12 +348,10 @@ function CreateForm({
   board,
   columnId: initialColumnId,
   onClose,
-  onCreated,
 }: {
   board: Board
   columnId: string
   onClose: () => void
-  onCreated: (id: string) => void
 }) {
   const qc = useQueryClient()
   const members = useMembers(board.team_id)
@@ -353,9 +369,9 @@ function CreateForm({
     liveAdd.start({ columnId })
   }, [columnId, liveAdd])
 
-  const guard = useDiscardGuard(isCardDirty(null, { title, description, assigneeId }), () => {
-    liveAdd.end()
-    onClose()
+  const guard = useDiscardGuard(isCardDirty(null, { title, description, assigneeId }), {
+    end: liveAdd.end,
+    close: onClose,
   })
 
   const create = useMutation({
@@ -365,13 +381,11 @@ function CreateForm({
     onSuccess: async (rows) => {
       const id = rows[0]!.id // expectRows throws on an empty result
       markOwn(board.id, id)
-      // Refetch first, so the edit dialog does not mount "Card not found" for a frame.
+      // Refetch first, so the new tile is already on the board when the dialog closes.
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       liveAdd.end()
-      if (guard.isClosed()) return
-      // The user asked to close while it was saving: nothing is unsaved any more, so close as asked.
-      if (guard.isAsking()) guard.exit()
-      else onCreated(id)
+      // Saved: close the dialog (also when the user asked to close or discard while it was saving).
+      if (!guard.isClosed()) guard.exit()
     },
   })
 
@@ -391,7 +405,7 @@ function CreateForm({
       details={
         <>
           <form onSubmit={onSubmit}>
-            {/* Locked while creating: edits made now would be lost when the dialog switches to the new card. */}
+            {/* Locked while creating: edits made now would not be part of the card being created. */}
             <fieldset disabled={create.isPending} className="space-y-4">
               <label className={labelClass}>
                 Title

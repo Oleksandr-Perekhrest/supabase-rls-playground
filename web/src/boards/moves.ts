@@ -12,6 +12,7 @@ export type Card = {
   assignee_id: string | null
   created_by: string
   updated_at: string
+  comment_count?: number
 }
 
 export function cardsInColumn(cards: Card[], columnId: string): Card[] {

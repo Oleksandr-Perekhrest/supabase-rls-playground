@@ -135,6 +135,7 @@ function PublicBoardContent({ board }: { board: Board }) {
                   >
                     <CardFace
                       title={card.title}
+                      commentCount={card.comment_count}
                       assigneeName={card.assignee_id ? 'assigned' : null}
                       avatar={
                         card.assignee_id ? (

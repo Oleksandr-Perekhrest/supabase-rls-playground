@@ -1,7 +1,8 @@
 import { RAIL_HEADING } from '../ui/railHeading'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { describeActivity } from '../lib/activity'
 import { useMembers } from '../teams/api'
+import { useNow } from '../lib/useNow'
 import { liveEntries } from '../live/signals'
 import { useLiveMe, useLiveSignals } from '../live/store'
 import { useActivity, useCards, useColumns } from './api'
@@ -26,11 +27,7 @@ export function ActivityFeed({ boardId, teamId }: { boardId: string; teamId: str
   const names = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
   const columnNames = new Map(columns.data?.map((c) => [c.id, c.name]))
   const entries = activity.data ?? []
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000)
-    return () => clearInterval(id)
-  }, [])
+  const now = useNow()
 
   return (
     <aside aria-label="Activity" className="min-w-0 space-y-2 font-body text-sm text-ink">

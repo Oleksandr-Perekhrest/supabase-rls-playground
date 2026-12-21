@@ -21,4 +21,18 @@ describe('CardFace', () => {
     const html = renderToStaticMarkup(<CardFace title="Ship it" assigneeName="Bob" />)
     expect(html).toContain('Bob')
   })
+  it('shows the comment count with an accessible label', () => {
+    const html = renderToStaticMarkup(<CardFace title="Ship it" assigneeName={null} commentCount={3} />)
+    expect(html).toContain('3 comments')
+    expect(html).toContain('>3<')
+  })
+  it('uses the singular for one comment', () => {
+    const html = renderToStaticMarkup(<CardFace title="Ship it" assigneeName={null} commentCount={1} />)
+    expect(html).toContain('1 comment')
+    expect(html).not.toContain('1 comments')
+  })
+  it('shows no comment label for zero or undefined', () => {
+    expect(renderToStaticMarkup(<CardFace title="Ship it" assigneeName={null} commentCount={0} />)).not.toContain('comment')
+    expect(renderToStaticMarkup(<CardFace title="Ship it" assigneeName={null} />)).not.toContain('comment')
+  })
 })

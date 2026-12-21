@@ -252,12 +252,12 @@ interface LiveMessage {
 const HEARTBEAT_MS = 3000
 const SEND_TIMEOUT_MS = 1500
 const DELAYS_MS: Record<GhostAction, [number, number]> = {
-  move: [3000, 5000],
-  attempt_move: [3000, 5000],
-  edit_title: [4000, 7000],
-  attempt_edit: [4000, 7000],
-  create: [4000, 7000],
-  comment: [6000, 10000],
+  move: [6000, 10000],
+  attempt_move: [6000, 10000],
+  edit_title: [8000, 14000],
+  attempt_edit: [8000, 14000],
+  create: [8000, 14000],
+  comment: [12000, 20000],
 }
 
 function randomDelay(action: GhostAction): number {

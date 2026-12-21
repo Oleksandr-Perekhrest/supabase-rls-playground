@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:local": "../scripts/dev-stack.sh && vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "oxlint --deny-warnings",

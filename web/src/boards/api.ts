@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { expectRows } from '../lib/rls'
 import { markOwn } from '../live/useResultMotion'
 import { supabase } from '../lib/supabase'
+import { toCard, type CardRow } from './cardRow'
 import { applyColumnMove, applyMove, type Card, type Column } from './moves'
 
 export type Board = { id: string; team_id: string; name: string; is_public: boolean }
@@ -61,11 +62,11 @@ export function useCards(boardId: string) {
     queryFn: async (): Promise<Card[]> => {
       const { data, error } = await supabase
         .from('cards')
-        .select('id, column_id, title, description, position, assignee_id, created_by, updated_at')
+        .select('id, column_id, title, description, position, assignee_id, created_by, updated_at, card_comments(count)')
         .eq('board_id', boardId)
         .order('position')
       if (error) throw error
-      return data
+      return (data as CardRow[]).map(toCard)
     },
   })
 }

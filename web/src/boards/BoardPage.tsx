@@ -606,7 +606,7 @@ function BoardView({ board }: { board: Board }) {
         <DragOverlay dropAnimation={reduceMotion ? null : undefined}>
           {activeCard ? (
             <div data-testid="drag-overlay" className="rotate-2 shadow-xl motion-reduce:rotate-0">
-              <CardFace title={activeCard.title} assigneeName={nameOf(activeCard.assignee_id)} />
+              <CardFace title={activeCard.title} assigneeName={nameOf(activeCard.assignee_id)} commentCount={activeCard.comment_count} />
             </div>
           ) : activeColumn ? (
             <div
@@ -632,7 +632,6 @@ function BoardView({ board }: { board: Board }) {
           board={board}
           createIn={createIn}
           onClose={() => setSearchParams({}, { replace: true })}
-          onCreated={(id) => setSearchParams({ card: id }, { replace: true })}
         />
       )}
     </>

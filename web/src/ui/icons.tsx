@@ -114,6 +114,14 @@ export function PlusIcon(p: P) {
   )
 }
 
+export function CommentIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M4 4h16v12H10l-5 4v-4H4z" />
+    </Icon>
+  )
+}
+
 export function GripIcon(p: P) {
   return (
     <Icon {...p}>
@@ -134,6 +142,14 @@ export function RestoreIcon(p: P) {
   return (
     <Icon {...p}>
       <path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7" />
+    </Icon>
+  )
+}
+
+export function ChevronRightIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M9 5l7 7-7 7" />
     </Icon>
   )
 }

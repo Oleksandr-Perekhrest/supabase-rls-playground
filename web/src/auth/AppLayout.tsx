@@ -40,19 +40,24 @@ export function AppLayout() {
       <SignBar />
       {!wide && panel && <RlsStrip onOpen={() => setDrawerOpen(true)} />}
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-auto">
+        <div className={`min-w-0 flex-1 overflow-auto ${hasRail ? 'pr-7' : ''}`}>
           <Outlet />
         </div>
         {wide && !railHidden && (
-          <Rail panel={panel} boardId={boardId} teamId={teamId} onHide={() => toggleRail(true)} hideRef={hideButton} />
+          <Rail panel={panel} boardId={boardId} teamId={teamId} />
         )}
       </div>
       {hasRail && (!wide || railHidden) && (
         <SidePanelTab
           boardId={boardId}
+          direction="open"
+          placement="viewport"
           tabRef={openButton}
-          onOpen={wide ? () => toggleRail(false) : () => setDrawerOpen(true)}
+          onClick={wide ? () => toggleRail(false) : () => setDrawerOpen(true)}
         />
+      )}
+      {hasRail && wide && !railHidden && (
+        <SidePanelTab boardId={boardId} direction="close" placement="rail" tabRef={hideButton} onClick={() => toggleRail(true)} />
       )}
       {!wide && hasRail && (
         <RailDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} panel={panel} boardId={boardId} teamId={teamId} />

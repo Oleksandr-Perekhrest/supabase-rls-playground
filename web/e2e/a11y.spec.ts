@@ -185,7 +185,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(card.style).not.toBe('none')
       expect(card.width).toBeGreaterThanOrEqual(2)
 
-      const sw = page.getByRole('button', { name: 'Switch demo user' })
+      const sw = page.getByRole('button', { name: /^Account/ })
       await sw.focus()
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
