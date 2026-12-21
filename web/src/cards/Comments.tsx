@@ -10,6 +10,7 @@ import { useLiveAction } from '../live/useLiveAction'
 import type { Role } from '../lib/types'
 import { useMediaQuery } from '../shell/useMediaQuery'
 import { useMembers } from '../teams/api'
+import { useNow } from '../lib/useNow'
 import { departureTime } from '../boards/departures'
 import { UserIcon } from '../ui/icons'
 import { buttonClass, fieldClass, labelClass, signLabelClass } from '../ui/styles'
@@ -23,6 +24,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
   const qc = useQueryClient()
   const comments = useComments(cardId)
   const members = useMembers(teamId)
+  const now = useNow()
   const [body, setBody] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -131,7 +133,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
                 <UserIcon size={14} />
                 <span>{names.get(c.author_id) ?? 'Former member'}</span>
                 <time dateTime={c.created_at} className="font-normal normal-case tracking-normal">
-                  {departureTime(c.created_at, new Date())}
+                  {departureTime(c.created_at, now)}
                 </time>
               </div>
               {editingId === c.id ? (

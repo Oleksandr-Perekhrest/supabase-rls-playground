@@ -592,3 +592,16 @@ test('comments are a separate, counted band', async ({ page }) => {
   const bg = (l: typeof comments) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
   expect(await bg(comments)).not.toBe(await bg(dialog))
 })
+
+test("a fresh comment's time moves on while the dialog stays open", async ({ page }) => {
+  await page.clock.install()
+  await setup(page, 'Clock Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Add a comment').fill('Ticking')
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  const time = dialog.getByRole('region', { name: 'Comments' }).locator('time[datetime]')
+  await expect(time).toHaveText('NOW')
+  await page.clock.fastForward(61_000)
+  await expect(time).not.toHaveText('NOW')
+})
