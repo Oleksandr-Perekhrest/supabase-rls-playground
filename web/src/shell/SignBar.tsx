@@ -3,8 +3,6 @@ import { useAuth } from '../auth/useAuth'
 import { isDemoUser } from '../demo/session'
 import { supabase } from '../lib/supabase'
 import { AccountMenu } from './AccountMenu'
-import { DemoSwitcher } from './DemoSwitcher'
-import { IdentityChip } from './IdentityChip'
 import { RouteTrail } from './RouteTrail'
 import { ThemeToggle } from './ThemeToggle'
 import { useMediaQuery } from './useMediaQuery'
@@ -39,8 +37,6 @@ export function SignBar() {
       )}
       <div className="flex min-w-0 flex-1 items-center">{roomy && <RouteTrail />}</div>
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        <IdentityChip />
-        {isDemoUser(user) && <DemoSwitcher />}
         <ThemeToggle />
         <AccountMenu />
       </div>

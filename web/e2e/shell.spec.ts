@@ -2,15 +2,38 @@ import { expect, test } from '@playwright/test'
 import { demoLogin } from './demo'
 import { signUp } from './helpers'
 
-test('demo user switches identity from the sign bar', async ({ page }) => {
+test('demo user switches identity from the account menu', async ({ page }) => {
   await demoLogin(page, 'Bob (member)')
-  await expect(page.getByRole('button', { name: /^Account: Bob/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Switch demo user' }).click()
-  await expect(page.getByRole('menuitem', { name: 'Bob (member)' })).toHaveCount(0)
-  await expect(page.getByRole('menuitem')).toHaveCount(3)
-  await page.getByRole('menuitem', { name: 'Victor (viewer)' }).click()
+  await page.getByRole('button', { name: /^Account: Bob/ }).click()
+  await expect(page.getByRole('menuitem', { name: /^Switch to Bob/ })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Switch to Alice (owner)' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Switch to Victor (viewer)' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Edit display name' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Show RLS panel' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Switch demo user' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Switch to Victor (viewer)' }).click()
   await expect(page.getByRole('button', { name: /^Account: Victor/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+})
+
+test('the account trigger shows name and role in one element', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await demoLogin(page, 'Alice (owner)')
+  await expect(page.getByRole('heading', { name: 'Product Launch' })).toBeVisible()
+  const trigger = page.getByRole('button', { name: /^Account: Alice/ })
+  await expect(trigger).toContainText('Alice')
+  await expect(trigger).toContainText('owner')
+  await expect(page.getByRole('banner').getByText('Alice')).toHaveCount(1)
+})
+
+test('at 375px the account trigger shows only the initial', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await demoLogin(page, 'Alice (owner)')
+  const trigger = page.getByRole('button', { name: /^Account: Alice/ })
+  await expect(trigger).toBeVisible()
+  await expect(trigger.getByText('Alice', { exact: true })).toBeHidden()
+  await expect(trigger.locator('[data-initial="A"]')).toBeVisible()
 })
 
 test('route trail links back to the team', async ({ page }) => {
@@ -51,7 +74,7 @@ test('unknown route shows a way back', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('a long board name does not push the identity chip off-screen', async ({ page }) => {
+test('a long board name does not push the account trigger off-screen', async ({ page }) => {
   await signUp(page, 'Long Name Owner')
   await page.getByRole('button', { name: 'Create team' }).click()
   await page.getByLabel('Team name').fill('Long Team')
@@ -83,9 +106,11 @@ test('no access claim is made while the members load', async ({ page }) => {
   await expect.poll(() => seen).toBe(true)
   await expect(page.getByRole('complementary', { name: 'RLS demo panel' })).toBeVisible()
   await expect(page.getByText(/not a member/i)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Account: Bob/ })).not.toContainText('member')
   await expect(page.getByText("You're not in this team")).toHaveCount(0)
   await expect(page.getByText(/you cannot$/)).toHaveCount(0)
   release()
+  await expect(page.getByRole('button', { name: /^Account: Bob/ })).toContainText('member')
   await expect(page.getByText(/^As Bob.*\(member\) you cannot/)).toBeVisible()
   await expect(page.getByText(/not a member/i)).toHaveCount(0)
 })
