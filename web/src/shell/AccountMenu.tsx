@@ -74,7 +74,7 @@ export function AccountMenu() {
             {/* Generated content: the initial is decoration, not visible text that must appear in the button's name. */}
             <span
               aria-hidden="true"
-              data-initial={displayName ? displayName.charAt(0) : 'A'}
+              data-initial={displayName ? displayName.charAt(0) : ''}
               className="flex size-8 items-center justify-center bg-signbar-accent text-signbar-on-accent before:content-[attr(data-initial)]"
             />
             <span className="flex min-w-0 items-center gap-1 border border-signbar-line px-2">

@@ -171,6 +171,53 @@ test("comment count shows on the card and follows other people's comments", asyn
   await memberContext.close()
 })
 
+test('a dragged card keeps its comment count', async ({ page }) => {
+  await setup(page, 'Drag Count Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Add a comment').fill('Counted')
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(dialog.getByRole('region', { name: 'Comments' })).toContainText('Counted')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'Task one' }).focus()
+  await page.keyboard.press('Space')
+  const overlay = page.getByTestId('drag-overlay')
+  await expect(overlay).toBeVisible()
+  await expect(overlay).toContainText('1 comment')
+  await page.keyboard.press('Escape')
+  await expect(overlay).toHaveCount(0)
+})
+
+test('leaving the page with a dirty card dialog asks the browser to confirm', async ({ page }) => {
+  await setup(page, 'Unload Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Title').fill('Changed title')
+  const asked = new Promise<string>((resolve) => {
+    page.once('dialog', (d) => {
+      resolve(d.type())
+      void d.dismiss()
+    })
+  })
+  await page.close({ runBeforeUnload: true })
+  expect(await asked).toBe('beforeunload')
+})
+
+test('a clean card dialog lets the page go without asking', async ({ page }) => {
+  await setup(page, 'Clean Unload Owner')
+  await page.getByRole('button', { name: 'Task one' }).click()
+  await expect(page.getByRole('dialog', { name: 'Task one' })).toBeVisible()
+  let asked = false
+  page.on('dialog', (d) => {
+    asked = true
+    void d.dismiss()
+  })
+  await page.close({ runBeforeUnload: true })
+  await expect.poll(() => page.isClosed()).toBe(true)
+  expect(asked).toBe(false)
+})
+
 test('add, edit and delete a comment', async ({ page }) => {
   await setup(page, 'Comment Owner')
   await page.getByRole('button', { name: 'Task one' }).click()

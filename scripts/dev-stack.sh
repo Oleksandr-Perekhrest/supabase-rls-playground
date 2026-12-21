@@ -21,7 +21,9 @@ supabase start
 
 # A stack that was already running without the functions env, or with a container that died
 # (e.g. the edge runtime exits when Docker was still booting), needs a full restart.
-if ! $had_functions_env || supabase status 2>&1 | grep -q 'Stopped services'; then
+# Capture first: under pipefail, `grep -q` quitting early can fail the pipe and skip the restart.
+status="$(supabase status 2>&1 || true)"
+if ! $had_functions_env || grep -q 'Stopped services' <<<"$status"; then
   echo "dev-stack.sh: restarting the stack (missing functions env or stopped services)"
   supabase stop
   supabase start

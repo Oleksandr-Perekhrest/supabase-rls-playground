@@ -80,6 +80,13 @@ function useDiscardGuard(dirty: boolean, { end, close }: { end: () => void; clos
       closedRef.current = true
     }
   }, [])
+  // A reload, a closed tab or a Back off the site skips the router: let the browser ask instead.
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       dirty &&
