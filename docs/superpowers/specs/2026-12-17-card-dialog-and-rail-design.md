@@ -192,8 +192,8 @@ Found in the review of the Plan 9 build (PR #13), left open on purpose:
   cover the right edge of a column when the board is scrolled under it: part of a card or the Add
   card tile, or a column's scrollbar. The tests only cover the last column's menu and the board's
   bottom scrollbar. Reserve right padding on the board scroller while the tab is shown.
-  **Fixed in Plan 10** (the board scroller reserves right padding, `pr-7`, while the tab is shown;
-  commit 6e1fcc2). See [Plan 10](../plans/2026-12-21-plan-10-ui-polish-batch.md).
+  **Fixed in Plan 10** (the board scroller reserves right padding, `pr-7`, while the tab is shown).
+  See [Plan 10](../plans/2026-12-21-plan-10-ui-polish-batch.md).
 - **Back closes a dirty edit dialog without asking.** Opening a card pushes `?card=` onto the
   history, so Back (or Android's back gesture) unmounts the edit dialog with no "Discard changes?".
   This predates part 2b. The New card dialog avoids it by replacing the history entry. Options:
