@@ -632,7 +632,6 @@ function BoardView({ board }: { board: Board }) {
           board={board}
           createIn={createIn}
           onClose={() => setSearchParams({}, { replace: true })}
-          onCreated={(id) => setSearchParams({ card: id }, { replace: true })}
         />
       )}
     </>

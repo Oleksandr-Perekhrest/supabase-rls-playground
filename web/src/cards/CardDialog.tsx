@@ -24,10 +24,9 @@ type Props = {
   cardId?: string
   createIn?: string
   onClose: () => void
-  onCreated?: (id: string) => void
 }
 
-export function CardDialog({ board, cardId, createIn, onClose, onCreated }: Props) {
+export function CardDialog({ board, cardId, createIn, onClose }: Props) {
   const cards = useCards(board.id)
   const columns = useColumns(board.id)
   // The link's column is checked once, when the form opens. Later the form owns its column: another person
@@ -43,7 +42,7 @@ export function CardDialog({ board, cardId, createIn, onClose, onCreated }: Prop
         <NotFound title="Column not found" onClose={onClose} message="This column does not exist, or you do not have access." />
       )
     }
-    return <CreateForm board={board} columnId={createIn} onClose={onClose} onCreated={onCreated ?? (() => {})} />
+    return <CreateForm board={board} columnId={createIn} onClose={onClose} />
   }
   const card = cards.data?.find((c) => c.id === cardId)
   if (!cards.data) return null
@@ -330,12 +329,10 @@ function CreateForm({
   board,
   columnId: initialColumnId,
   onClose,
-  onCreated,
 }: {
   board: Board
   columnId: string
   onClose: () => void
-  onCreated: (id: string) => void
 }) {
   const qc = useQueryClient()
   const members = useMembers(board.team_id)
@@ -365,13 +362,11 @@ function CreateForm({
     onSuccess: async (rows) => {
       const id = rows[0]!.id // expectRows throws on an empty result
       markOwn(board.id, id)
-      // Refetch first, so the edit dialog does not mount "Card not found" for a frame.
+      // Refetch first, so the new tile is already on the board when the dialog closes.
       await qc.invalidateQueries({ queryKey: ['cards', board.id] })
       liveAdd.end()
-      if (guard.isClosed()) return
-      // The user asked to close while it was saving: nothing is unsaved any more, so close as asked.
-      if (guard.isAsking()) guard.exit()
-      else onCreated(id)
+      // Saved: close the dialog (also when the user asked to close or discard while it was saving).
+      if (!guard.isClosed()) guard.exit()
     },
   })
 
@@ -391,7 +386,7 @@ function CreateForm({
       details={
         <>
           <form onSubmit={onSubmit}>
-            {/* Locked while creating: edits made now would be lost when the dialog switches to the new card. */}
+            {/* Locked while creating: edits made now would not be part of the card being created. */}
             <fieldset disabled={create.isPending} className="space-y-4">
               <label className={labelClass}>
                 Title

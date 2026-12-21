@@ -284,7 +284,7 @@ test('column menu offers Add card', async ({ page }) => {
   await expect(input).toBeFocused()
   await input.fill('From menu')
   await input.press('Enter')
-  await page.getByRole('dialog', { name: 'From menu' }).getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(region.getByTestId('card').filter({ hasText: 'From menu' })).toBeVisible()
 })
 

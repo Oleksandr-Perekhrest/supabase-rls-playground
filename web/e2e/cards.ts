@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-/** Creates a card through the column's Add card tile and the New card dialog, then closes the card it opens. */
+/** Creates a card through the column's Add card tile and the New card dialog, and waits for the dialog to close. */
 export async function addCard(
   page: Page,
   column: string,
@@ -14,9 +14,6 @@ export async function addCard(
   if (extra?.description) await form.getByLabel('Description').fill(extra.description)
   if (extra?.assignee) await form.getByLabel('Assignee').selectOption({ label: extra.assignee })
   await form.getByRole('button', { name: 'Create card' }).click()
-  const dialog = page.getByRole('dialog', { name: title })
-  await expect(dialog.getByLabel('Title')).toHaveValue(title)
-  await dialog.getByRole('button', { name: 'Close' }).click()
-  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(region.getByRole('button', { name: title })).toBeVisible()
 }
