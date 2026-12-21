@@ -236,6 +236,13 @@ supabase start                # local Postgres, Auth, Storage, Realtime, Edge Fu
 cd web && npm ci && npm run dev   # http://127.0.0.1:3000
 ```
 
+Or all of it in one command (Docker must be running; safe to re-run, it restarts the stack only when
+the functions env is new or a service has stopped):
+
+```sh
+cd web && npm run dev:local
+```
+
 The Edge Functions read `supabase/functions/.env` only when the stack starts: after re-running
 `./scripts/functions-env.sh` on an existing setup, restart with `supabase stop && supabase start`.
 
