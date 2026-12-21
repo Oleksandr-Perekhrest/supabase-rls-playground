@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { FreshQueryClient } from './lib/queryClient'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router'
 import { AppLayout } from './auth/AppLayout'
 import { AuthProvider } from './auth/AuthProvider'
 import { LoginPage } from './auth/LoginPage'
@@ -22,33 +22,38 @@ const queryClient: QueryClient = new FreshQueryClient({
   defaultOptions: { queries: { retry: false } },
 })
 
+// A data router, so the card dialog can block Back while it has unsaved changes (useBlocker).
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/public/boards/:boardId" element={<PublicBoardPage />} />
+      <Route path="/demo" element={<RequireAuth><DemoHome /></RequireAuth>} />
+      <Route
+        element={
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        }
+      >
+        <Route path="/teams" element={<TeamsPage />} />
+        <Route path="/teams/:teamId" element={<TeamPage />} />
+        <Route path="/teams/:teamId/settings" element={<TeamSettingsPage />} />
+        <Route path="/boards/:boardId" element={<BoardPage />} />
+        <Route path="/invite/:token" element={<InvitePage />} />
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </>,
+  ),
+)
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignupPage />} />
-            <Route path="/public/boards/:boardId" element={<PublicBoardPage />} />
-            <Route path="/demo" element={<RequireAuth><DemoHome /></RequireAuth>} />
-            <Route
-              element={
-                <RequireAuth>
-                  <AppLayout />
-                </RequireAuth>
-              }
-            >
-              <Route path="/teams" element={<TeamsPage />} />
-              <Route path="/teams/:teamId" element={<TeamPage />} />
-              <Route path="/teams/:teamId/settings" element={<TeamSettingsPage />} />
-              <Route path="/boards/:boardId" element={<BoardPage />} />
-              <Route path="/invite/:token" element={<InvitePage />} />
-            </Route>
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </AuthProvider>
     </QueryClientProvider>
   )
