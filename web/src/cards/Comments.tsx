@@ -64,6 +64,8 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
   }, [])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['comments', cardId] })
+  // The card tile shows a comment count, so adding or deleting one refreshes the cards too (edits do not change it).
+  const refreshWithCount = () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['cards', boardId] })])
   const add = useMutation({
     mutationFn: (b: string) => addComment(cardId, b),
     meta: { action: 'comment.create', boardId },
@@ -71,7 +73,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
     // before the refetch ends, and anything typed meanwhile is the next comment.
     onSuccess: async (_rows, posted) => {
       setBody((current) => (current.trim() === posted ? '' : current))
-      await refresh()
+      await refreshWithCount()
     },
   })
   const edit = useMutation({
@@ -91,7 +93,7 @@ export function Comments({ cardId, cardTitle, teamId, boardId, role, onDirtyChan
   const remove = useMutation({
     mutationFn: (id: string) => deleteComment(id),
     meta: { action: 'comment.delete', boardId },
-    onSuccess: refresh,
+    onSuccess: refreshWithCount,
   })
 
   const names = new Map(members.data?.map((m) => [m.user_id, m.profile?.display_name ?? 'Unknown']))
