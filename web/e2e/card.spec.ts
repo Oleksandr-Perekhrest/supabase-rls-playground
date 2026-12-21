@@ -146,6 +146,31 @@ test('move a card with the Column select', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Done' }).getByRole('button', { name: 'Task one' })).toBeVisible()
 })
 
+test("comment count shows on the card and follows other people's comments", async ({ page, browser }) => {
+  const teamId = await setup(page, 'Count Owner')
+  const memberContext = await browser.newContext()
+  const member = await memberContext.newPage()
+  await signUp(member, 'Count Member')
+  await inviteAndJoin(page, teamId, 'member', member)
+  await member.getByRole('link', { name: 'Sprint' }).click()
+  await page.goto(member.url())
+  const tile = page.getByRole('button', { name: 'Task one' })
+  await expect(tile).toBeVisible()
+  await expect(tile).not.toContainText(/comment/)
+
+  await member.getByRole('button', { name: 'Task one' }).click()
+  const dialog = member.getByRole('dialog', { name: 'Task one' })
+  await dialog.getByLabel('Add a comment').fill('From the member')
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(dialog.getByRole('region', { name: 'Comments' })).toContainText('From the member')
+  await expect(tile).toContainText('1 comment')
+
+  await dialog.getByRole('region', { name: 'Comments' }).getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(dialog.getByRole('region', { name: 'Comments' }).getByText('From the member')).toHaveCount(0)
+  await expect(tile).not.toContainText(/comment/)
+  await memberContext.close()
+})
+
 test('add, edit and delete a comment', async ({ page }) => {
   await setup(page, 'Comment Owner')
   await page.getByRole('button', { name: 'Task one' }).click()

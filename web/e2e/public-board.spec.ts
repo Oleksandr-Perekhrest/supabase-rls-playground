@@ -66,6 +66,15 @@ test('publish, view anonymously, unpublish', async ({ page, browser }) => {
   await expect(card.getByRole('region', { name: 'Comments' })).toContainText(`hello ${s}`)
   await expect(card.getByRole('region', { name: 'Comments' })).toContainText(owner)
   await expect(anon.locator(`img[src="${AVATAR}"]`)).toHaveCount(3)
+  // The count is visible to anon, and a new comment bumps it live (anon gets no activity_log rows).
+  await expect(col.getByRole('button', { name: `Visible ${s}` })).toContainText('1 comment')
+  await page.getByRole('button', { name: `Visible ${s}` }).click()
+  const ownerDialog = page.getByRole('dialog', { name: `Visible ${s}` })
+  await ownerDialog.getByLabel('Add a comment').fill(`second ${s}`)
+  await ownerDialog.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(ownerDialog.getByLabel('Add a comment')).toHaveValue('')
+  await ownerDialog.getByRole('button', { name: 'Close' }).click()
+  await expect(col.getByRole('button', { name: `Visible ${s}` })).toContainText('2 comments')
   // A non-https avatar URL is never rendered.
   await setAvatar('javascript:alert(1)')
   await anon.reload()

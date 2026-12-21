@@ -92,7 +92,7 @@ export function BoardLiveProvider({
     const onComment = (payload: { new: unknown }) => {
       const cardId = (payload.new as { card_id?: string }).card_id
       const cards = qc.getQueryData<Card[]>(['cards', boardId])
-      if (cardId && cards?.some((c) => c.id === cardId)) invalidate(['comments', cardId])
+      if (cardId && cards?.some((c) => c.id === cardId)) invalidate(['comments', cardId], ['cards', boardId])
     }
 
     const filter = `board_id=eq.${boardId}`
@@ -120,7 +120,7 @@ export function BoardLiveProvider({
         }
         // log_activity stores no card_id for comments, so invalidate the whole prefix; only the
         // open card's comments query is active.
-        if (action.startsWith('card_comments.')) keys.push(['comments'])
+        if (action.startsWith('card_comments.')) keys.push(['comments'], ['cards', boardId])
         invalidate(...keys)
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'card_comments' }, onComment)

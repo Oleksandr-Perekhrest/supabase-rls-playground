@@ -51,6 +51,7 @@ export function CardTile({
           <CardFace
             title={card.title}
             assigneeName={assigneeName}
+            commentCount={card.comment_count}
             live={tag ? (tag.denied ? 'denied' : 'live') : undefined}
           />
         </span>

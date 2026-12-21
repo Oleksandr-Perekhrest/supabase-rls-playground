@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { CommentIcon } from '../ui/icons'
 
 const LIVE_CLASS = {
   none: 'border-line',
@@ -11,9 +12,10 @@ type Props = {
   assigneeName: string | null
   avatar?: ReactNode
   live?: 'live' | 'denied'
+  commentCount?: number
 }
 
-export function CardFace({ title, assigneeName, avatar, live }: Props) {
+export function CardFace({ title, assigneeName, avatar, live, commentCount }: Props) {
   return (
     <span
       className={`flex w-full min-w-0 border-l-4 bg-surface text-ink-card ${LIVE_CLASS[live ?? 'none']}`}
@@ -33,6 +35,15 @@ export function CardFace({ title, assigneeName, avatar, live }: Props) {
               <span className="min-w-0 truncate">{assigneeName}</span>
             </span>
           ))}
+        {commentCount !== undefined && commentCount > 0 && (
+          <span className="flex items-center gap-1 text-xs text-muted">
+            <CommentIcon size={14} />
+            <span aria-hidden="true">{commentCount}</span>
+            <span className="sr-only">
+              {commentCount} {commentCount === 1 ? 'comment' : 'comments'}
+            </span>
+          </span>
+        )}
       </span>
     </span>
   )

@@ -114,6 +114,14 @@ export function PlusIcon(p: P) {
   )
 }
 
+export function CommentIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M4 4h16v12H10l-5 4v-4H4z" />
+    </Icon>
+  )
+}
+
 export function GripIcon(p: P) {
   return (
     <Icon {...p}>
