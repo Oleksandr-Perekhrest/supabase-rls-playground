@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { demoLogin } from './demo'
+import { signUp } from './helpers'
 
 test.describe('two tabs side by side', () => {
   test.use({ viewport: { width: 720, height: 900 } })
@@ -60,3 +61,53 @@ test.describe('phone width', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
 })
+
+test.describe('side-panel tab placement', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  test('the phone sheet closes with its own tab, not a Close button', async ({ page }) => {
+    await demoLogin(page, 'Bob (member)')
+    await page.getByRole('button', { name: /^Show side panel/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Side panel' })
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Close' })).toHaveCount(0)
+    const hide = sheet.getByRole('button', { name: 'Hide side panel' })
+    await expect(hide).toBeVisible()
+    const box = await hide.boundingBox()
+    expect(Math.abs(box!.width - 28)).toBeLessThan(0.5)
+    expect(Math.abs(box!.height - 72)).toBeLessThan(0.5)
+    await hide.click()
+    await expect(sheet).toHaveCount(0)
+  })
+})
+
+for (const railShown of [false, true]) {
+  test(`the side-panel tab does not cover the board (rail ${railShown ? 'shown' : 'hidden'})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await signUp(page, 'Tab Owner')
+    await page.getByRole('button', { name: 'Create team' }).click()
+    await page.getByLabel('Team name').fill('Tab Team')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByRole('link', { name: 'Tab Team' }).click()
+    await page.getByRole('button', { name: 'New board' }).click()
+    await page.getByLabel('Board name').fill('Tab Board')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByRole('link', { name: 'Tab Board' }).click()
+    await expect(page.getByRole('region', { name: 'To do' })).toBeVisible()
+    await page.getByRole('button', { name: 'Add column' }).click()
+    await page.getByLabel('Column name').fill('Review')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Review' })).toBeVisible()
+    if (!railShown) {
+      await page.getByRole('button', { name: 'Hide side panel' }).click()
+    }
+    const tab = page.getByRole('button', { name: railShown ? 'Hide side panel' : /^Show side panel/ })
+    await expect(tab).toBeVisible()
+    await page.getByTestId('board-scroller').evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+    })
+    const tabBox = await tab.boundingBox()
+    const lastBox = await page.getByRole('main').getByRole('region').last().boundingBox()
+    expect(lastBox!.x + lastBox!.width).toBeLessThanOrEqual(tabBox!.x + 0.5)
+  })
+}

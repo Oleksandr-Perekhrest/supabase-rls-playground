@@ -145,3 +145,11 @@ export function RestoreIcon(p: P) {
     </Icon>
   )
 }
+
+export function ChevronRightIcon(p: P) {
+  return (
+    <Icon {...p}>
+      <path d="M9 5l7 7-7 7" />
+    </Icon>
+  )
+}

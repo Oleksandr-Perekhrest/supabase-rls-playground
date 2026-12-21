@@ -117,7 +117,13 @@ test('side panel can be hidden and reopened', async ({ page }) => {
 
   await tab.click()
   await expect(panel).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Hide side panel' })).toBeFocused()
+  const hide = page.getByRole('button', { name: 'Hide side panel' })
+  await expect(hide).toBeFocused()
+  const hideBox = await hide.boundingBox()
+  const railBox = await page.getByTestId('rail').boundingBox()
+  expect(hideBox?.width).toBe(28)
+  expect(hideBox?.height).toBe(72)
+  expect(Math.abs(hideBox!.x + hideBox!.width - railBox!.x)).toBeLessThanOrEqual(1)
 
   await page.reload()
   await expect(panel).toBeVisible()
